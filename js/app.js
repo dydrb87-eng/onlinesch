@@ -39,6 +39,16 @@ class TimetableApp {
     this.offeredSubjects = [];
     this.subjectColorMap = {};
     this.showWeekends = true;
+    this.foldedPeriodRange = { from: 1, to: 4, collapsed: true };
+    try {
+      const savedFold = localStorage.getItem('gw_folded_period_range_v1');
+      if (savedFold) {
+        const parsedFold = JSON.parse(savedFold);
+        if (parsedFold && parsedFold.from != null && parsedFold.to != null) {
+          this.foldedPeriodRange = parsedFold;
+        }
+      }
+    } catch (e) {}
 
     // UI 상태 관리
     this.selectedStep1StudentIds = new Set();
@@ -988,12 +998,21 @@ class TimetableApp {
       this.renderStep1StudentList();
     });
 
-    // 6. 기준 학생명부 및 통합 엑셀 업로드 이벤트 분리
+    // 6. 기준 학생명부, 과목 등록 및 통합 엑셀 업로드 이벤트 분리
     document.getElementById('step1-file-upload-master-roster')?.addEventListener('change', async (e) => {
-      if (e.target.files && e.target.files.length > 0) {
-        await this.handleMasterRosterUpload(e.target.files);
-      }
+      const files = e.target.files ? Array.from(e.target.files) : [];
       e.target.value = '';
+      if (files.length > 0) {
+        await this.handleMasterRosterUpload(files);
+      }
+    });
+
+    document.getElementById('step1-file-upload-subject-enroll')?.addEventListener('change', async (e) => {
+      const files = e.target.files ? Array.from(e.target.files) : [];
+      e.target.value = '';
+      if (files.length > 0) {
+        await this.handleSubjectEnrollmentExcelUpload(files);
+      }
     });
 
     document.getElementById('step1-file-upload-unified-excel')?.addEventListener('change', async (e) => {
@@ -2149,6 +2168,7 @@ class TimetableApp {
     this.renderAcademicYearTabs();
     this.renderAcademicGradeTabs();
     this.updateWeekendToggleBtn();
+    this.updateFoldPeriodsButtonUI();
     this.updateUndoButtonUI();
 
     // 1단계 & 2단계 컴포넌트 모두 항상 렌더링 유지 (탭 전환 및 모달 즉시 반응 보장)
@@ -2961,6 +2981,357 @@ class TimetableApp {
       this.saveExcelStudentPool();
       this.showToast('기준 학생명부가 초기화되었습니다.');
     }
+  }
+
+  handleResetStep1Students() {
+    if (!this.masterStudents || this.masterStudents.length === 0) {
+      this.showToast('초기화할 학생 목록이 없습니다.');
+      return;
+    }
+    if (!confirm(`현재 목록의 수강 대상 학생(${this.masterStudents.length}명)을 모두 초기화하시겠습니까?\n(기준 학생명부는 그대로 유지됩니다.)`)) {
+      return;
+    }
+
+    this.pushUndoSnapshot('수강 대상 학생 목록 초기화');
+    this.masterStudents = [];
+    Object.keys(this.courseEnrollments || {}).forEach(sub => {
+      this.courseEnrollments[sub] = [];
+    });
+    if (this.selectedStep1StudentIds) this.selectedStep1StudentIds.clear();
+
+    this.rebuildStudentAssignments();
+    this.saveState();
+    this.render();
+    this.showToast('수강 대상 학생 목록이 초기화되었습니다.', true);
+  }
+
+  handleDeleteSelectedStep1Students() {
+    const selectedIds = this.selectedStep1StudentIds ? Array.from(this.selectedStep1StudentIds) : [];
+    if (selectedIds.length === 0) {
+      this.showToast('삭제할 학생을 먼저 체크박스로 선택해 주세요.');
+      return;
+    }
+    if (!confirm(`선택한 ${selectedIds.length}명의 학생을 수강 목록 및 과목 편제에서 삭제하시겠습니까?`)) {
+      return;
+    }
+
+    this.pushUndoSnapshot(`선택 학생 ${selectedIds.length}명 삭제`);
+    const removeSet = new Set(selectedIds);
+    this.masterStudents = (this.masterStudents || []).filter(s => !removeSet.has(s.id));
+    Object.keys(this.courseEnrollments || {}).forEach(sub => {
+      this.courseEnrollments[sub] = (this.courseEnrollments[sub] || []).filter(id => !removeSet.has(id));
+    });
+    this.selectedStep1StudentIds.clear();
+
+    this.rebuildStudentAssignments();
+    this.saveState();
+    this.render();
+    this.showToast(`선택한 ${selectedIds.length}명의 학생이 삭제되었습니다.`, true);
+  }
+
+  // ==========================================
+  // [1-C. 과목 등록 (엑셀: 이름, 과목명) & 기준 학생명단 대조]
+  // ==========================================
+  handleSubjectExcelDragOver(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = document.getElementById('subject-excel-upload-zone');
+    if (zone) {
+      zone.classList.add('ring-2', 'ring-violet-500', 'bg-violet-100/90', 'border-violet-400');
+    }
+  }
+
+  handleSubjectExcelDragLeave(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = document.getElementById('subject-excel-upload-zone');
+    if (zone) {
+      zone.classList.remove('ring-2', 'ring-violet-500', 'bg-violet-100/90', 'border-violet-400');
+    }
+  }
+
+  async handleSubjectExcelDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = document.getElementById('subject-excel-upload-zone');
+    if (zone) {
+      zone.classList.remove('ring-2', 'ring-violet-500', 'bg-violet-100/90', 'border-violet-400');
+    }
+    const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) {
+      await this.handleSubjectEnrollmentExcelUpload(files);
+    }
+  }
+
+  ensureMasterStudentFromPool(target) {
+    const targetCode = target.studentCode || (window.ExcelService
+      ? window.ExcelService.getStudentCode(target)
+      : `${target.grade}${String(target.classNum).padStart(2, '0')}${String(target.studentNum || 0).padStart(2, '0')}`);
+
+    let masterStudent = null;
+    if (target.id) {
+      masterStudent = this.masterStudents.find(s => s.id === target.id);
+    }
+    if (!masterStudent) {
+      masterStudent = this.masterStudents.find(s => {
+        const mCode = s.studentCode || (window.ExcelService
+          ? window.ExcelService.getStudentCode(s)
+          : `${s.grade}${String(s.classNum).padStart(2, '0')}${String(s.studentNum || 0).padStart(2, '0')}`);
+        return mCode === targetCode && s.name === target.name;
+      });
+    }
+
+    if (!masterStudent) {
+      masterStudent = {
+        id: `sm_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        grade: target.grade,
+        classNum: target.classNum,
+        studentNum: target.studentNum,
+        studentCode: targetCode,
+        name: target.name
+      };
+      this.masterStudents.push(masterStudent);
+    }
+    return masterStudent;
+  }
+
+  async handleSubjectEnrollmentExcelUpload(filesInput) {
+    if (!filesInput) return;
+    const fileList = Array.isArray(filesInput)
+      ? filesInput
+      : (filesInput instanceof FileList ? Array.from(filesInput) : [filesInput]);
+    if (fileList.length === 0) return;
+
+    const pool = (this.excelStudentPool && this.excelStudentPool.length > 0)
+      ? this.excelStudentPool
+      : (this.masterStudents || []);
+
+    try {
+      this.pushUndoSnapshot(`과목 등록 엑셀 업로드 (${fileList.length}개 파일)`);
+
+      const allRows = [];
+      const failedFiles = [];
+
+      for (const file of fileList) {
+        try {
+          const parsed = await ExcelService.parseSubjectEnrollmentExcel(file);
+          if (parsed && parsed.rows) {
+            parsed.rows.forEach(r => allRows.push({ ...r, fileName: file.name }));
+          }
+        } catch (err) {
+          failedFiles.push({ fileName: file.name, message: err.message });
+        }
+      }
+
+      if (allRows.length === 0) {
+        const errDetail = failedFiles.map(f => `- ${f.fileName}: ${f.message}`).join('\n');
+        alert(`과목 등록 엑셀에서 유효한 데이터를 찾지 못했습니다.\n${errDetail}`);
+        return;
+      }
+
+      const addedSubjects = new Set();
+      let enrolledCount = 0;
+      let alreadyEnrolledCount = 0;
+      const notFoundList = [];
+      const duplicateList = [];
+
+      allRows.forEach(row => {
+        const subject = row.subject;
+        const rawName = (row.name || '').trim();
+
+        // 1. 과목 등록
+        if (!this.offeredSubjects.includes(subject)) {
+          this.offeredSubjects.push(subject);
+          addedSubjects.add(subject);
+        }
+        if (!this.courseEnrollments[subject]) this.courseEnrollments[subject] = [];
+        if (!this.courseSchedules[subject]) this.courseSchedules[subject] = [];
+
+        if (!rawName) return;
+
+        // 2. 기준 학생명단과 대조 (공백 제거 정확 일치)
+        const cleanQuery = rawName.replace(/\s+/g, '').toLowerCase();
+        const matches = pool.filter(st => {
+          const stName = String(st.name || '').trim().replace(/\s+/g, '').toLowerCase();
+          return stName === cleanQuery;
+        });
+
+        if (matches.length === 0) {
+          notFoundList.push({ rowNum: row.rowNum, subject, name: rawName });
+        } else if (matches.length === 1) {
+          const masterStudent = this.ensureMasterStudentFromPool(matches[0]);
+          if (!this.courseEnrollments[subject].includes(masterStudent.id)) {
+            this.courseEnrollments[subject].push(masterStudent.id);
+            enrolledCount++;
+          } else {
+            alreadyEnrolledCount++;
+          }
+        } else {
+          duplicateList.push({
+            rowNum: row.rowNum,
+            subject,
+            name: rawName,
+            candidates: matches.map(m => ({
+              ...m,
+              studentCode: m.studentCode || (window.ExcelService
+                ? window.ExcelService.getStudentCode(m)
+                : `${m.grade}${String(m.classNum).padStart(2, '0')}${String(m.studentNum || 0).padStart(2, '0')}`)
+            }))
+          });
+        }
+      });
+
+      this.buildSubjectColorMap();
+      this.rebuildStudentAssignments();
+      this.saveState();
+      this.render();
+
+      const statusEl = document.getElementById('subject-excel-upload-status');
+      if (statusEl) {
+        statusEl.textContent = `최근 처리: 신규 과목 ${addedSubjects.size}개 · 자동 편제 ${enrolledCount}건 · 미등록 ${notFoundList.length}건 · 동명이인 ${duplicateList.length}건`;
+      }
+
+      this.lastSubjectUploadReport = {
+        totalRows: allRows.length,
+        addedSubjects: Array.from(addedSubjects),
+        enrolledCount,
+        alreadyEnrolledCount,
+        notFoundList,
+        duplicateList,
+        poolCount: pool.length,
+        failedFiles
+      };
+
+      this.openSubjectUploadReportModal(this.lastSubjectUploadReport);
+      this.showToast(`과목 등록 완료: 신규 과목 ${addedSubjects.size}개, 학생 편제 ${enrolledCount}건 (미등록 ${notFoundList.length}건, 중복 ${duplicateList.length}건)`, true);
+    } catch (err) {
+      alert('과목 등록 엑셀 처리 실패: ' + err.message);
+    }
+  }
+
+  openSubjectUploadReportModal(report) {
+    const modal = document.getElementById('subject-upload-report-modal');
+    const body = document.getElementById('subject-upload-report-body');
+    if (!modal || !body || !report) return;
+
+    const escapeHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const poolWarningHtml = report.poolCount === 0
+      ? `<div class="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold">
+           ⚠️ 현재 등록된 <strong>기준 학생명부</strong>가 비어 있어 모든 학생이 '명단에 없음'으로 표시됩니다. 먼저 좌측에서 기준 학생명부를 등록해 주세요.
+         </div>`
+      : '';
+
+    const notFoundHtml = report.notFoundList.length > 0
+      ? `<div class="border border-rose-200 rounded-xl overflow-hidden">
+           <div class="px-3.5 py-2 bg-rose-50 border-b border-rose-200 font-bold text-rose-900 flex items-center justify-between">
+             <span>❌ 기준 학생명단에 없는 학생 (${report.notFoundList.length}건)</span>
+           </div>
+           <div class="max-h-44 overflow-y-auto divide-y divide-rose-100 bg-white">
+             ${report.notFoundList.map(item => `
+               <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                 <span class="font-bold text-slate-800">${escapeHtml(item.name)}</span>
+                 <span class="text-slate-500">과목: <strong class="text-indigo-700">${escapeHtml(item.subject)}</strong> (${item.rowNum}행)</span>
+               </div>
+             `).join('')}
+           </div>
+         </div>`
+      : `<div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+           ✅ 명단에 없는 학생이 없습니다.
+         </div>`;
+
+    const duplicateHtml = report.duplicateList.length > 0
+      ? `<div class="border border-amber-200 rounded-xl overflow-hidden">
+           <div class="px-3.5 py-2 bg-amber-50 border-b border-amber-200 font-bold text-amber-900 flex items-center justify-between">
+             <span>⚠️ 동명이인(중복 검색) 학생 확인 (${report.duplicateList.length}건)</span>
+             <span class="text-[10px] font-medium text-amber-700">클릭 시 해당 과목에 즉시 편제됩니다</span>
+           </div>
+           <div class="max-h-60 overflow-y-auto divide-y divide-amber-100 bg-white">
+             ${report.duplicateList.map((item, idx) => `
+               <div class="px-3.5 py-2.5 space-y-1.5">
+                 <div class="flex items-center justify-between gap-2">
+                   <span class="font-bold text-slate-900">${escapeHtml(item.name)} <span class="text-amber-700 font-semibold">(${item.candidates.length}명 중복)</span></span>
+                   <span class="text-slate-500">과목: <strong class="text-indigo-700">${escapeHtml(item.subject)}</strong> (${item.rowNum}행)</span>
+                 </div>
+                 <div class="flex flex-wrap gap-1.5">
+                   ${item.candidates.map((cand, cIdx) => `
+                     <button type="button"
+                             onclick="window.app.resolveDuplicateCandidateForSubject(${idx}, ${cIdx}, this)"
+                             class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-indigo-600 hover:text-white text-amber-950 border border-amber-300 hover:border-indigo-600 text-[11px] font-semibold transition cursor-pointer">
+                       ${cand.grade}학년 ${cand.classNum}반 ${cand.studentNum || '-'}번 (${escapeHtml(cand.studentCode)}) ${escapeHtml(cand.name)}
+                     </button>
+                   `).join('')}
+                 </div>
+               </div>
+             `).join('')}
+           </div>
+         </div>`
+      : `<div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+           ✅ 동명이인(중복 검색) 학생이 없습니다.
+         </div>`;
+
+    body.innerHTML = `
+      ${poolWarningHtml}
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-center">
+          <div class="text-[10px] text-slate-500 font-semibold">전체 처리 행</div>
+          <div class="text-base font-extrabold text-slate-900">${report.totalRows}건</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-violet-50 border border-violet-200 text-center">
+          <div class="text-[10px] text-violet-600 font-semibold">신규 개설 과목</div>
+          <div class="text-base font-extrabold text-violet-900">${report.addedSubjects.length}개</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-center">
+          <div class="text-[10px] text-emerald-600 font-semibold">자동 편제 완료</div>
+          <div class="text-base font-extrabold text-emerald-900">${report.enrolledCount}건</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-center">
+          <div class="text-[10px] text-rose-600 font-semibold">확인 필요(미등록/중복)</div>
+          <div class="text-base font-extrabold text-rose-900">${report.notFoundList.length + report.duplicateList.length}건</div>
+        </div>
+      </div>
+      ${notFoundHtml}
+      ${duplicateHtml}
+    `;
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  resolveDuplicateCandidateForSubject(dupIdx, candIdx, btnEl) {
+    const report = this.lastSubjectUploadReport;
+    if (!report || !report.duplicateList[dupIdx]) return;
+    const item = report.duplicateList[dupIdx];
+    const candidate = item.candidates[candIdx];
+    if (!candidate) return;
+
+    const subject = item.subject;
+    if (!this.courseEnrollments[subject]) this.courseEnrollments[subject] = [];
+    const masterStudent = this.ensureMasterStudentFromPool(candidate);
+
+    if (!this.courseEnrollments[subject].includes(masterStudent.id)) {
+      this.courseEnrollments[subject].push(masterStudent.id);
+      this.rebuildStudentAssignments();
+      this.saveState();
+      this.render();
+      this.showToast(`'${subject}' 과목에 ${candidate.studentCode} ${candidate.name} 학생을 편제했습니다.`);
+    } else {
+      this.showToast(`이미 '${subject}' 과목에 편제된 학생입니다.`);
+    }
+
+    if (btnEl) {
+      btnEl.classList.remove('bg-amber-50', 'text-amber-950', 'border-amber-300');
+      btnEl.classList.add('bg-emerald-600', 'text-white', 'border-emerald-600');
+      btnEl.textContent = `✓ ${candidate.grade}학년 ${candidate.classNum}반 ${candidate.studentNum || '-'}번 (${candidate.studentCode}) 편제됨`;
+    }
+  }
+
+  closeSubjectUploadReportModal() {
+    const modal = document.getElementById('subject-upload-report-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
   }
 
   // ==========================================
@@ -5729,11 +6100,49 @@ class TimetableApp {
     theadHtml += `</tr>`;
     thead.innerHTML = theadHtml;
 
-    // 2. 바디 (교시 행)
+    // 2. 바디 (교시 행) + 접기 구간 처리
     let bodyHtml = '';
     const masterMap = new Map(this.masterStudents.map(s => [s.id, s]));
+    const foldRange = this.foldedPeriodRange;
+    let foldedPlaceholderRendered = false;
 
-    this.periods.forEach(period => {
+    const isPeriodInFoldRange = (p, idx) => {
+      if (!foldRange || foldRange.from == null || foldRange.to == null) return false;
+      const minP = Math.min(Number(foldRange.from), Number(foldRange.to));
+      const maxP = Math.max(Number(foldRange.from), Number(foldRange.to));
+      if (!p.isBreak && p.period != null) {
+        return Number(p.period) >= minP && Number(p.period) <= maxP;
+      }
+      // 휴식(점심시간) 행이 접힌 교시 구간 사이에 끼어 있으면 함께 접음
+      if (p.isBreak) {
+        const prevReg = this.periods.slice(0, idx).reverse().find(x => !x.isBreak && x.period != null);
+        const nextReg = this.periods.slice(idx + 1).find(x => !x.isBreak && x.period != null);
+        if (prevReg && nextReg && Number(prevReg.period) >= minP && Number(nextReg.period) <= maxP) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    this.periods.forEach((period, periodIdx) => {
+      const inFold = isPeriodInFoldRange(period, periodIdx);
+      if (inFold && foldRange.collapsed) {
+        if (!foldedPlaceholderRendered) {
+          foldedPlaceholderRendered = true;
+          const minP = Math.min(Number(foldRange.from), Number(foldRange.to));
+          const maxP = Math.max(Number(foldRange.from), Number(foldRange.to));
+          bodyHtml += `
+            <tr onclick="window.app.toggleFoldedRangeState()"
+                class="bg-indigo-50/70 hover:bg-indigo-100/80 border-b border-indigo-200 cursor-pointer transition-colors">
+              <td colspan="${activeDays.length + 1}" class="py-2 px-4 text-center text-xs font-bold text-indigo-700">
+                ▶ ${minP}교시 ~ ${maxP}교시 접힘 <span class="font-normal text-indigo-500 ml-1">(클릭하여 펼치기)</span>
+              </td>
+            </tr>
+          `;
+        }
+        return;
+      }
+
       if (period.isBreak) {
         // 점심시간/휴식 행
         bodyHtml += `
@@ -6424,6 +6833,105 @@ class TimetableApp {
     this.saveState();
     this.render();
     this.showToast(`${period.name}가 삭제되었습니다.`);
+  }
+
+  // ==========================================
+  // 교시 접기(n교시~n교시) 제어
+  // ==========================================
+  openFoldPeriodsModal() {
+    const modal = document.getElementById('modal-fold-periods');
+    const fromSelect = document.getElementById('select-fold-from-period');
+    const toSelect = document.getElementById('select-fold-to-period');
+    if (!modal || !fromSelect || !toSelect) return;
+
+    const regularPeriods = (this.periods || []).filter(p => !p.isBreak && p.period != null);
+    if (regularPeriods.length === 0) {
+      this.showToast('접을 수 있는 교시가 없습니다.');
+      return;
+    }
+
+    const optionsHtml = regularPeriods.map(p =>
+      `<option value="${p.period}">${p.name} (${p.startTime}~${p.endTime})</option>`
+    ).join('');
+    fromSelect.innerHTML = optionsHtml;
+    toSelect.innerHTML = optionsHtml;
+
+    if (this.foldedPeriodRange) {
+      fromSelect.value = String(this.foldedPeriodRange.from);
+      toSelect.value = String(this.foldedPeriodRange.to);
+    } else {
+      fromSelect.value = String(regularPeriods[0].period);
+      toSelect.value = String(regularPeriods[Math.min(3, regularPeriods.length - 1)].period);
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  closeFoldPeriodsModal() {
+    const modal = document.getElementById('modal-fold-periods');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  }
+
+  applyFoldPeriods() {
+    const fromVal = parseInt(document.getElementById('select-fold-from-period')?.value || '', 10);
+    const toVal = parseInt(document.getElementById('select-fold-to-period')?.value || '', 10);
+    if (isNaN(fromVal) || isNaN(toVal)) return;
+
+    const minP = Math.min(fromVal, toVal);
+    const maxP = Math.max(fromVal, toVal);
+    this.foldedPeriodRange = { from: minP, to: maxP, collapsed: true };
+    localStorage.setItem('gw_folded_period_range_v1', JSON.stringify(this.foldedPeriodRange));
+
+    this.closeFoldPeriodsModal();
+    this.updateFoldPeriodsButtonUI();
+    this.renderTimetable();
+    this.showToast(`${minP}교시 ~ ${maxP}교시 구간을 접었습니다.`);
+  }
+
+  clearFoldPeriods() {
+    this.foldedPeriodRange = null;
+    localStorage.removeItem('gw_folded_period_range_v1');
+    this.closeFoldPeriodsModal();
+    this.updateFoldPeriodsButtonUI();
+    this.renderTimetable();
+    this.showToast('교시 접기가 해제되었습니다.');
+  }
+
+  toggleFoldedRangeState() {
+    if (!this.foldedPeriodRange) {
+      this.foldedPeriodRange = { from: 1, to: 4, collapsed: true };
+    } else {
+      this.foldedPeriodRange.collapsed = !this.foldedPeriodRange.collapsed;
+    }
+    localStorage.setItem('gw_folded_period_range_v1', JSON.stringify(this.foldedPeriodRange));
+    this.updateFoldPeriodsButtonUI();
+    this.renderTimetable();
+  }
+
+  updateFoldPeriodsButtonUI() {
+    const label = document.getElementById('btn-fold-periods-label');
+    const btn = document.getElementById('btn-fold-periods');
+    if (!label || !btn) return;
+    if (this.foldedPeriodRange && this.foldedPeriodRange.from != null && this.foldedPeriodRange.to != null) {
+      const { from, to, collapsed } = this.foldedPeriodRange;
+      label.textContent = collapsed ? `${from}~${to}교시 펼치기` : `${from}~${to}교시 접기`;
+      if (collapsed) {
+        btn.classList.add('bg-indigo-100', 'text-indigo-800', 'hover:bg-indigo-200');
+        btn.classList.remove('bg-slate-100', 'text-slate-700', 'hover:bg-slate-200');
+      } else {
+        btn.classList.remove('bg-indigo-100', 'text-indigo-800', 'hover:bg-indigo-200');
+        btn.classList.add('bg-slate-100', 'text-slate-700', 'hover:bg-slate-200');
+      }
+    } else {
+      label.textContent = '1~4교시 접기';
+      btn.classList.remove('bg-indigo-100', 'text-indigo-800', 'hover:bg-indigo-200');
+      btn.classList.add('bg-slate-100', 'text-slate-700', 'hover:bg-slate-200');
+    }
   }
 
   // ==========================================

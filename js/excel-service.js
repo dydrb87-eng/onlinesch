@@ -285,6 +285,124 @@ const ExcelService = {
     this.saveFile(buffer, `${academicYear}학년도_1·2학기_시간표_통합데이터_표준양식.xlsx`);
   },
 
+  // 셀 값을 안전한 문자열로 변환 (RichText, 수식 결과, 하이퍼링크, 병합 셀 대응)
+  extractCellText(val) {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'string') return val.trim();
+    if (typeof val === 'number' || typeof val === 'boolean') return String(val).trim();
+    if (val instanceof Date) return val.toISOString();
+    if (typeof val === 'object') {
+      if (Array.isArray(val.richText)) {
+        return val.richText.map(rt => rt.text || '').join('').trim();
+      }
+      if (val.result !== undefined) {
+        return this.extractCellText(val.result);
+      }
+      if (val.text !== undefined) {
+        return this.extractCellText(val.text);
+      }
+      if (val.value !== undefined) {
+        return this.extractCellText(val.value);
+      }
+    }
+    return String(val).trim();
+  },
+
+  // .xlsx(ExcelJS) 및 .xls(SheetJS) 통합 워크시트 로더 (병합 셀 값 자동 전파)
+  async loadFirstSheetGrid(file) {
+    const buffer = await file.arrayBuffer();
+    const isLegacyXls = /\.xls$/i.test(file.name || '');
+
+    if (!isLegacyXls && typeof ExcelJS !== 'undefined') {
+      try {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(buffer);
+        const worksheet = workbook.worksheets[0];
+        if (worksheet) {
+          const rowCount = worksheet.rowCount || 0;
+          return {
+            rowCount,
+            getRowEntries: (r) => {
+              const entries = [];
+              const row = worksheet.getRow(r);
+              row.eachCell({ includeEmpty: false }, (cell, colNum) => {
+                const rawVal = (cell.isMerged && cell.master) ? cell.master.value : cell.value;
+                const text = this.extractCellText(rawVal);
+                if (text) entries.push({ colNum, text });
+              });
+              return entries;
+            },
+            getCellText: (r, colNum) => {
+              if (!colNum || colNum <= 0) return '';
+              const cell = worksheet.getRow(r).getCell(colNum);
+              const rawVal = (cell.isMerged && cell.master) ? cell.master.value : cell.value;
+              return this.extractCellText(rawVal);
+            }
+          };
+        }
+      } catch (excelJsErr) {
+        console.warn('ExcelJS 로드 실패, SheetJS로 폴백 시도:', excelJsErr);
+      }
+    }
+
+    if (typeof XLSX === 'undefined') {
+      throw new Error('구형 엑셀(.xls) 파싱 라이브러리(SheetJS)가 로드되지 않았습니다.');
+    }
+
+    const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+    const firstSheetName = wb.SheetNames[0];
+    if (!firstSheetName) {
+      throw new Error('엑셀 파일에 시트가 존재하지 않습니다.');
+    }
+    const sheet = wb.Sheets[firstSheetName];
+    const range = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']) : { s: { r: 0, c: 0 }, e: { r: 0, c: 0 } };
+    const rowCount = range.e.r + 1;
+    const colCount = range.e.c + 1;
+
+    // 1-based 2차원 문자열 그리드 구성 + 병합 셀 값 전파
+    const grid = Array.from({ length: rowCount + 1 }, () => Array(colCount + 1).fill(''));
+    for (let r = 0; r <= range.e.r; r++) {
+      for (let c = 0; c <= range.e.c; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const cell = sheet[addr];
+        if (cell) {
+          const text = this.extractCellText(cell.w !== undefined ? cell.w : cell.v);
+          grid[r + 1][c + 1] = text;
+        }
+      }
+    }
+
+    if (Array.isArray(sheet['!merges'])) {
+      sheet['!merges'].forEach(merge => {
+        const masterText = grid[merge.s.r + 1]?.[merge.s.c + 1] || '';
+        if (!masterText) return;
+        for (let r = merge.s.r; r <= merge.e.r; r++) {
+          for (let c = merge.s.c; c <= merge.e.c; c++) {
+            if (grid[r + 1] && !grid[r + 1][c + 1]) {
+              grid[r + 1][c + 1] = masterText;
+            }
+          }
+        }
+      });
+    }
+
+    return {
+      rowCount,
+      getRowEntries: (r) => {
+        const row = grid[r] || [];
+        const entries = [];
+        for (let c = 1; c < row.length; c++) {
+          if (row[c]) entries.push({ colNum: c, text: row[c] });
+        }
+        return entries;
+      },
+      getCellText: (r, colNum) => {
+        if (!colNum || colNum <= 0) return '';
+        return (grid[r] && grid[r][colNum]) ? grid[r][colNum] : '';
+      }
+    };
+  },
+
   // 4. 수강생 명단 및 시간표 통합 엑셀 업로드 파싱 (통합 양식 & 나이스 양식 완벽 호환)
   async parseStudentExcel(file) {
     const workbook = new ExcelJS.Workbook();
@@ -570,6 +688,76 @@ const ExcelService = {
       throw new Error('유효한 학생 데이터를 찾을 수 없습니다. [학년, 반, 번호, 성명] 또는 [학번, 성명, 과목] 열을 확인해주세요.');
     }
     return students;
+  },
+
+  // 4-2. 과목 등록 엑셀 파싱 (인식 항목: 이름, 과목명)
+  async parseSubjectEnrollmentExcel(file) {
+    const sheetGrid = await this.loadFirstSheetGrid(file);
+
+    let headerRowIndex = -1;
+    let colName = -1;
+    let colSubject = -1;
+
+    const maxScanRows = Math.min(15, sheetGrid.rowCount);
+    for (let r = 1; r <= maxScanRows; r++) {
+      const entries = sheetGrid.getRowEntries(r);
+      let foundName = -1;
+      let foundSubject = -1;
+
+      entries.forEach(c => {
+        const t = c.text.replace(/\s+/g, '');
+        const lower = t.toLowerCase();
+        if (foundName === -1 && (t === '이름' || t === '성명' || t === '학생명' || t === '학생이름' || lower === 'name' || lower === 'studentname')) {
+          foundName = c.colNum;
+        }
+        if (foundSubject === -1 && (t === '과목명' || t === '과목' || t === '개설과목' || t === '개설과목(학점)' || t === '교과목' || t === '교과' || lower === 'subject' || lower === 'course' || t.includes('과목'))) {
+          foundSubject = c.colNum;
+        }
+      });
+
+      if (foundName > 0 && foundSubject > 0) {
+        headerRowIndex = r;
+        colName = foundName;
+        colSubject = foundSubject;
+        break;
+      }
+    }
+
+    if (headerRowIndex === -1) {
+      throw new Error('엑셀 상단(1~15행)에서 [이름(또는 성명)] 열과 [과목명(또는 과목)] 열을 찾을 수 없습니다.');
+    }
+
+    const rows = [];
+    for (let r = headerRowIndex + 1; r <= sheetGrid.rowCount; r++) {
+      const rawName = sheetGrid.getCellText(r, colName);
+      const rawSubject = sheetGrid.getCellText(r, colSubject);
+
+      if (!rawName && !rawSubject) continue;
+      if (['이름', '성명', '학생명'].includes(rawName) && ['과목명', '과목', '개설과목'].includes(rawSubject)) continue;
+      if (!rawSubject || rawSubject === '-' || rawSubject === '미입력') continue;
+
+      const subjectTokens = rawSubject
+        .split(/[,\n\r]/)
+        .map(tok => tok.replace(/[\(\[]\s*\d+\s*(?:학점)?\s*[\)\]]$/, '').trim())
+        .filter(tok => tok && tok !== '-' && tok !== '미입력');
+
+      subjectTokens.forEach(subject => {
+        rows.push({
+          rowNum: r,
+          name: rawName,
+          subject
+        });
+      });
+    }
+
+    if (rows.length === 0) {
+      throw new Error('유효한 과목·학생 데이터를 찾을 수 없습니다.');
+    }
+
+    return {
+      fileName: file.name,
+      rows
+    };
   },
 
   // 5. 결괏값 형태 1: 학급 시간표 형태 (파스텔톤 디자인 멀티시트 엑셀)

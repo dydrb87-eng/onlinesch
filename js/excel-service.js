@@ -765,10 +765,16 @@ const ExcelService = {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = `${schoolName} 시간표 시스템`;
 
-    // 5-0. [1,2학기 통합시간표] 시트 생성 (엑셀의 가장 첫 번째 탭 위치)
+    // 5-0. [1학기 통합 시간표] / [2학기 통합 시간표] 분리 시트 (가장 앞부분 위치) + [1,2학기 통합시간표]
     if (yearData && typeof yearData === 'object') {
+      const sem1Sheet = workbook.addWorksheet('1학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
+      this.buildUnifiedSemesterTimetableSheet(sem1Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '1');
+
+      const sem2Sheet = workbook.addWorksheet('2학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
+      this.buildUnifiedSemesterTimetableSheet(sem2Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '2');
+
       const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ showGridLines: true, zoomScale: 40 }] });
-      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange);
+      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, null);
     }
 
     // 5-1. 학년-반별 개별 시트 자동 생성
@@ -1083,39 +1089,42 @@ const ExcelService = {
   // - [폐강 과목] 과목명 취소선(strike: true) 적용, 과목 및 학생 셀 배경 연회색(#E2E8F0) 처리
   // - [인쇄 설정] 가로 B4 1장에 꽉 차게 인쇄 (fitToWidth: 1, fitToHeight: 1, simplex)
   // =========================================================================
-  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null, foldedPeriodRange = null) {
+  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null, foldedPeriodRange = null, semesterFilter = null) {
     const sem1Data = (yearData && yearData['1']) || {};
     const sem2Data = (yearData && yearData['2']) || {};
+    const isSingleSemester = semesterFilter === '1' || semesterFilter === '2';
+    const totalCols = isSingleSemester ? 11 : 21;
+    const lastColLetter = isSingleSemester ? 'K' : 'U';
 
     // -------------------------------------------------------------------------
-    // ★ 화면 보기 설정: 파일을 열었을 때 전체가 한눈에 보이도록 70% 축소 배율 적용
+    // ★ 화면 보기 설정: 파일을 열었을 때 전체가 한눈에 보이도록 축소 배율 적용
     // -------------------------------------------------------------------------
     sheet.views = [
       {
         state: 'normal',
         showGridLines: true,
-        zoomScale: 40 // 전체 21개 열과 시간표 전체가 한눈에 들어오는 40% 축소 배율
+        zoomScale: isSingleSemester ? 60 : 40
       }
     ];
 
     // -------------------------------------------------------------------------
-    // ★ 페이지 인쇄 설정: B4 가로 1장에 꽉 차게 인쇄 배율 설정 (단면 인쇄)
+    // ★ 페이지 인쇄 설정: 가로·세로 1페이지에 전체가 가득 차게 인쇄 배율 설정
     // -------------------------------------------------------------------------
     sheet.pageSetup = {
-      orientation: 'landscape',  // 용지 방향: 가로
-      paperSize: 12,            // 크기: B4 (JIS)
-      duplex: 'simplex',        // 단면 인쇄
-      margins: {                // 여백: 좁게 (Narrow)
-        left: 0.25,
-        right: 0.25,
-        top: 0.4,
-        bottom: 0.4,
-        header: 0.2,
-        footer: 0.2
+      orientation: 'landscape',
+      paperSize: 12,            // B4 (JIS)
+      duplex: 'simplex',
+      margins: {
+        left: 0.2,
+        right: 0.2,
+        top: 0.3,
+        bottom: 0.3,
+        header: 0.15,
+        footer: 0.15
       },
-      fitToPage: true,          // 1페이지 꽉 차게 맞춤
-      fitToWidth: 1,            // 가로 1페이지 폭에 맞춤
-      fitToHeight: 1            // 세로 1페이지 높이에 맞춤 (전체 1장에 꽉 차게 인쇄!)
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 1
     };
 
     const targetDays = [
@@ -1174,23 +1183,30 @@ const ExcelService = {
       return '개설';
     };
 
-    // 열 너비 설정 (A열: 교시, 각 요일당 4개 열씩 총 21개 열)
+    // 열 너비 설정 (A열: 교시, 각 요일당 단일학기 2열 또는 통합 4열)
     const columnsConfig = [
-      { width: 18 } // A: 교시 (16pt 글씨 최적화)
+      { width: 20 } // A: 교시 (18pt 글씨 최적화)
     ];
     targetDays.forEach(() => {
-      columnsConfig.push({ width: 23 }); // 1학기 과목명
-      columnsConfig.push({ width: 20 }); // 1학기 (학번) 학생명
-      columnsConfig.push({ width: 23 }); // 2학기 과목명
-      columnsConfig.push({ width: 20 }); // 2학기 (학번) 학생명
+      if (isSingleSemester) {
+        columnsConfig.push({ width: 26 }); // 과목명
+        columnsConfig.push({ width: 24 }); // (학번) 학생명
+      } else {
+        columnsConfig.push({ width: 26 }); // 1학기 과목명
+        columnsConfig.push({ width: 24 }); // 1학기 (학번) 학생명
+        columnsConfig.push({ width: 26 }); // 2학기 과목명
+        columnsConfig.push({ width: 24 }); // 2학기 (학번) 학생명
+      }
     });
     sheet.columns = columnsConfig;
 
-    // 1행: 타이틀 -> [2027학년도 강원온라인학교 1,2학기 통합시간표] 또는 [2027학년도 강원온라인학교 [2학년 1반] 1,2학기 시간표]
-    sheet.mergeCells(1, 1, 1, 21);
+    // 1행: 타이틀
+    sheet.mergeCells(1, 1, 1, totalCols);
     const titleCell = sheet.getCell(1, 1);
     if (classFilter) {
       titleCell.value = `${academicYear}학년도 ${schoolName} [${classFilter.grade}학년 ${classFilter.classNum}반] 1,2학기 시간표`;
+    } else if (isSingleSemester) {
+      titleCell.value = `${academicYear}학년도 ${schoolName} ${semesterFilter}학기 통합 시간표`;
     } else {
       titleCell.value = `${academicYear}학년도 ${schoolName} 1,2학기 통합시간표`;
     }
@@ -1199,10 +1215,10 @@ const ExcelService = {
     sheet.getRow(1).height = 54;
 
     let rowDayIdx = 2;
-    // 2행: 안내사항 -> '안내사항: '(빨간색) 및 사용자가 입력한 내용 모두 동일하게 32pt 적용!
+    // 2행: 안내사항
     const trimmedNotice = (noticeText || '').trim();
     if (trimmedNotice) {
-      sheet.mergeCells(2, 1, 2, 21);
+      sheet.mergeCells(2, 1, 2, totalCols);
       const noticeCell = sheet.getCell(2, 1);
       const inlineNotice = trimmedNotice.replace(/\r?\n/g, '   ');
 
@@ -1210,23 +1226,23 @@ const ExcelService = {
         richText: [
           {
             text: '안내사항: ',
-            font: { name: '맑은 고딕', size: 32, bold: true, color: { argb: 'FFDC2626' } } // 빨간색 32pt
+            font: { name: '맑은 고딕', size: 32, bold: true, color: { argb: 'FFDC2626' } }
           },
           {
             text: inlineNotice,
-            font: { name: '맑은 고딕', size: 32, bold: true, color: { argb: 'FF1E293B' } } // 입력 내용도 동일하게 32pt!
+            font: { name: '맑은 고딕', size: 32, bold: true, color: { argb: 'FF1E293B' } }
           }
         ]
       };
       noticeCell.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
-      sheet.getRow(2).height = 68; // 32pt 폰트에 맞춘 넉넉하고 시원한 행 높이
+      sheet.getRow(2).height = 68;
 
-      for (let c = 1; c <= 21; c++) {
+      for (let c = 1; c <= totalCols; c++) {
         const cell = sheet.getCell(2, c);
         cell.fill = {
           type: 'pattern',
           pattern: 'solid',
-          fgColor: { argb: 'FFFFFBEB' } // 부드럽고 따뜻한 크림/아이보리 옐로우
+          fgColor: { argb: 'FFFFFBEB' }
         };
         cell.border = {
           top: { style: 'medium', color: { argb: 'FFD97706' } },
@@ -1238,20 +1254,21 @@ const ExcelService = {
       rowDayIdx = 3;
     }
 
-    const rowSemIdx = rowDayIdx + 1;
-    const rowSubjIdx = rowSemIdx + 1;
+    const rowSemIdx = isSingleSemester ? rowDayIdx : rowDayIdx + 1;
+    const rowSubjIdx = isSingleSemester ? rowDayIdx + 1 : rowSemIdx + 1;
     let currentRow = rowSubjIdx + 1;
 
-    // 요일 대분류 헤더 (A열 교시, 각 요일 4개열씩 병합) - 글자 크기 16
+    // 요일 대분류 헤더 - 글자 크기 18
     const rowDay = sheet.getRow(rowDayIdx);
-    rowDay.height = 36;
+    rowDay.height = 38;
+    const colsPerDay = isSingleSemester ? 2 : 4;
     targetDays.forEach((day, idx) => {
-      const startCol = 2 + idx * 4;
-      const endCol = startCol + 3;
+      const startCol = 2 + idx * colsPerDay;
+      const endCol = startCol + colsPerDay - 1;
       sheet.mergeCells(rowDayIdx, startCol, rowDayIdx, endCol);
       const dayCell = sheet.getCell(rowDayIdx, startCol);
       dayCell.value = day.name;
-      dayCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+      dayCell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
       dayCell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
       for (let c = startCol; c <= endCol; c++) {
         const cell = sheet.getCell(rowDayIdx, c);
@@ -1260,59 +1277,63 @@ const ExcelService = {
       }
     });
 
-    // 학기 중분류 헤더 (1학기 2개열, 2학기 2개열 병합) - 글자 크기 16
-    const rowSem = sheet.getRow(rowSemIdx);
-    rowSem.height = 34;
-    targetDays.forEach((day, idx) => {
-      const colSem1 = 2 + idx * 4;
-      const colSem2 = colSem1 + 2;
+    // 학기 중분류 헤더 (통합 시트 전용) - 글자 크기 18
+    if (!isSingleSemester) {
+      const rowSem = sheet.getRow(rowSemIdx);
+      rowSem.height = 36;
+      targetDays.forEach((day, idx) => {
+        const colSem1 = 2 + idx * 4;
+        const colSem2 = colSem1 + 2;
 
-      // 1학기 헤더 (2개 열 병합)
-      sheet.mergeCells(rowSemIdx, colSem1, rowSemIdx, colSem1 + 1);
-      const sem1Cell = sheet.getCell(rowSemIdx, colSem1);
-      sem1Cell.value = '1학기';
-      sem1Cell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF1D4ED8' } };
-      sem1Cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
-      for (let c = colSem1; c <= colSem1 + 1; c++) {
-        const cell = sheet.getCell(rowSemIdx, c);
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
-        this.applyBorder(cell);
-      }
+        // 1학기 헤더 (2개 열 병합)
+        sheet.mergeCells(rowSemIdx, colSem1, rowSemIdx, colSem1 + 1);
+        const sem1Cell = sheet.getCell(rowSemIdx, colSem1);
+        sem1Cell.value = '1학기';
+        sem1Cell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FF1D4ED8' } };
+        sem1Cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
+        for (let c = colSem1; c <= colSem1 + 1; c++) {
+          const cell = sheet.getCell(rowSemIdx, c);
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+          this.applyBorder(cell);
+        }
 
-      // 2학기 헤더 (2개 열 병합)
-      sheet.mergeCells(rowSemIdx, colSem2, rowSemIdx, colSem2 + 1);
-      const sem2Cell = sheet.getCell(rowSemIdx, colSem2);
-      sem2Cell.value = '2학기';
-      sem2Cell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF4338CA' } };
-      sem2Cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
-      for (let c = colSem2; c <= colSem2 + 1; c++) {
-        const cell = sheet.getCell(rowSemIdx, c);
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2FF' } };
-        this.applyBorder(cell);
-      }
-    });
+        // 2학기 헤더 (2개 열 병합)
+        sheet.mergeCells(rowSemIdx, colSem2, rowSemIdx, colSem2 + 1);
+        const sem2Cell = sheet.getCell(rowSemIdx, colSem2);
+        sem2Cell.value = '2학기';
+        sem2Cell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FF4338CA' } };
+        sem2Cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
+        for (let c = colSem2; c <= colSem2 + 1; c++) {
+          const cell = sheet.getCell(rowSemIdx, c);
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2FF' } };
+          this.applyBorder(cell);
+        }
+      });
+    }
 
-    // 소분류 헤더 (과목명, (학번) 학생명) - 글자 크기 16
+    // 소분류 헤더 (과목명, (학번) 학생명) - 글자 크기 18
     const rowSubj = sheet.getRow(rowSubjIdx);
-    rowSubj.height = 34;
+    rowSubj.height = 36;
     targetDays.forEach((day, idx) => {
-      const colBase = 2 + idx * 4;
-      const headers = ['과목명', '(학번) 학생명', '과목명', '(학번) 학생명'];
+      const colBase = 2 + idx * colsPerDay;
+      const headers = isSingleSemester
+        ? ['과목명', '(학번) 학생명']
+        : ['과목명', '(학번) 학생명', '과목명', '(학번) 학생명'];
       headers.forEach((h, hIdx) => {
         const cell = sheet.getCell(rowSubjIdx, colBase + hIdx);
         cell.value = h;
-        cell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF334155' } };
+        cell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FF334155' } };
         cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         this.applyBorder(cell);
       });
     });
 
-    // A열 교시 헤더 병합 (rowDayIdx ~ rowSubjIdx)
+    // A열 교시 헤더 병합 (rowDayIdx ~ rowSubjIdx) - 글자 크기 18
     sheet.mergeCells(rowDayIdx, 1, rowSubjIdx, 1);
     const colPeriodCell = sheet.getCell(rowDayIdx, 1);
     colPeriodCell.value = '교시';
-    colPeriodCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+    colPeriodCell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
     colPeriodCell.alignment = { vertical: 'middle', horizontal: 'center' };
     for (let r = rowDayIdx; r <= rowSubjIdx; r++) {
       const cell = sheet.getCell(r, 1);
@@ -1497,23 +1518,24 @@ const ExcelService = {
     (periods || []).forEach((period, periodIdx) => {
       const hideRow = isPeriodHiddenByFold(period, periodIdx);
       const daySlotsData = targetDays.map(day => {
-        const items1 = getSlotItems(sem1Data, day.id, period);
-        const items2 = getSlotItems(sem2Data, day.id, period);
+        const items1 = semesterFilter === '2' ? [] : getSlotItems(sem1Data, day.id, period);
+        const items2 = semesterFilter === '1' ? [] : getSlotItems(sem2Data, day.id, period);
         return { day, items1, items2 };
       });
 
       let maxBlockRows = 1;
       daySlotsData.forEach(d => {
-        const count = Math.max(d.items1.length, d.items2.length);
+        const count = semesterFilter === '1'
+          ? d.items1.length
+          : (semesterFilter === '2' ? d.items2.length : Math.max(d.items1.length, d.items2.length));
         if (count > maxBlockRows) maxBlockRows = count;
       });
 
       const blockStartRow = currentRow;
       const blockEndRow = blockStartRow + maxBlockRows - 1;
 
-      // ★ 방안 2 적용: 1명 신청 과목이 다른 과목과 같은 교시에 묶여 1행만 차지하더라도 텍스트(과목명+상태)가 잘리지 않도록
-      // 2명 이상 블록의 기본 행당 높이를 기존 29pt -> 38pt로 대폭 상향! (1명 과목도 최소 38pt 확보)
-      const dynamicRowHeight = maxBlockRows === 1 ? 44 : 38;
+      // 18pt 폰트에 맞춰 행당 높이 여유 확보
+      const dynamicRowHeight = maxBlockRows === 1 ? 50 : 44;
       for (let r = blockStartRow; r <= blockEndRow; r++) {
         const excelRow = sheet.getRow(r);
         excelRow.height = dynamicRowHeight;
@@ -1522,13 +1544,13 @@ const ExcelService = {
         }
       }
 
-      // 교시 (A열) 세로 병합 및 시간 표기 ('~' 다음 줄바꿈)
+      // 교시 (A열) 세로 병합 및 시간 표기 ('~' 다음 줄바꿈) - 글자 크기 18
       if (blockEndRow > blockStartRow) {
         sheet.mergeCells(blockStartRow, 1, blockEndRow, 1);
       }
       const periodCell = sheet.getCell(blockStartRow, 1);
       periodCell.value = `${period.name}\n(${period.startTime}~\n${period.endTime})`;
-      periodCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF1E293B' } };
+      periodCell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FF1E293B' } };
       periodCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
 
       for (let r = blockStartRow; r <= blockEndRow; r++) {
@@ -1537,352 +1559,167 @@ const ExcelService = {
         this.applyBorder(cell);
       }
 
-      // 각 요일별 열 채우기 (월~금 열의 모든 데이터: '셀에 맞춤(shrinkToFit: true)')
+      // 각 요일별 열 채우기 헬퍼 (과목명 18pt, 학생명 18pt, (학번) 14pt)
+      const fillSemesterColumns = (items, statusMap, semLabelText, colSub, colSt) => {
+        for (let i = 0; i < maxBlockRows; i++) {
+          const r = blockStartRow + i;
+          const item = items[i];
+          const cSub = sheet.getCell(r, colSub);
+          const cSt = sheet.getCell(r, colSt);
+
+          cSub.value = item ? item.subject : '';
+          const isCanceled = item && item.subject && getStatusText(statusMap, item.subject) === '폐강';
+
+          if (item) {
+            if (item.stId) {
+              cSt.value = {
+                richText: [
+                  {
+                    text: `(${item.stId}) `,
+                    font: {
+                      name: '맑은 고딕',
+                      size: 14,
+                      strike: isCanceled,
+                      color: { argb: isCanceled ? 'FF94A3B8' : 'FF475569' }
+                    }
+                  },
+                  {
+                    text: item.stName,
+                    font: {
+                      name: '맑은 고딕',
+                      size: 18,
+                      strike: isCanceled,
+                      color: { argb: isCanceled ? 'FF94A3B8' : 'FF1E293B' }
+                    }
+                  }
+                ]
+              };
+            } else {
+              cSt.value = item.stName;
+              cSt.font = {
+                name: '맑은 고딕',
+                size: 18,
+                strike: isCanceled,
+                color: { argb: isCanceled ? 'FF94A3B8' : 'FF1E293B' }
+              };
+            }
+          } else {
+            cSt.value = '';
+            cSt.font = { name: '맑은 고딕', size: 18 };
+          }
+
+          cSt.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
+
+          if (isCanceled) {
+            cSt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+          } else if (classFilter && item) {
+            const isTargetStudent = (
+              (String(item.grade) === String(classFilter.grade) && Number(item.classNum) === Number(classFilter.classNum)) ||
+              (item.stId && item.stId.startsWith(`${classFilter.grade}${String(classFilter.classNum).padStart(2, '0')}`))
+            );
+            if (isTargetStudent) {
+              cSt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+            }
+          }
+
+          this.applyBorder(cSub);
+          this.applyBorder(cSt);
+        }
+
+        // 동일 과목명 세로 병합
+        const subSpans = [];
+        if (items.length > 0) {
+          let spanStart = 0;
+          while (spanStart < items.length) {
+            let spanEnd = spanStart;
+            while (spanEnd + 1 < items.length && items[spanEnd + 1].subject === items[spanStart].subject) {
+              spanEnd++;
+            }
+            subSpans.push({ start: spanStart, end: spanEnd, subject: items[spanStart].subject, memo: items[spanStart].memo || '' });
+            if (spanEnd > spanStart) {
+              sheet.mergeCells(blockStartRow + spanStart, colSub, blockStartRow + spanEnd, colSub);
+            }
+            spanStart = spanEnd + 1;
+          }
+        }
+
+        // 병합 완료 후 과목명 18pt 서식 적용
+        subSpans.forEach(span => {
+          const topRow = blockStartRow + span.start;
+          const endRow = blockStartRow + span.end;
+          const cell = sheet.getCell(topRow, colSub);
+          const color = getSubjectColor(span.subject);
+          const isCanceled = span.subject && getStatusText(statusMap, span.subject) === '폐강';
+
+          if (span.subject) {
+            const stText = getStatusText(statusMap, span.subject);
+            let stColor = 'FF059669';
+            if (stText === '조정') stColor = 'FFD97706';
+            else if (stText === '폐강') stColor = 'FFDC2626';
+
+            cell.value = {
+              richText: [
+                {
+                  text: span.subject,
+                  font: {
+                    name: '맑은 고딕',
+                    size: 18,
+                    bold: true,
+                    strike: isCanceled,
+                    color: { argb: isCanceled ? 'FF64748B' : (color ? color.text : 'FF1E293B') }
+                  }
+                },
+                {
+                  text: `\n(${semLabelText}/${stText}${span.memo ? '/' + span.memo : ''})`,
+                  font: {
+                    name: '맑은 고딕',
+                    size: 14,
+                    bold: true,
+                    color: { argb: stColor }
+                  }
+                }
+              ]
+            };
+          } else {
+            cell.value = '';
+          }
+
+          cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
+
+          const fillBgColor = isCanceled ? 'FFE2E8F0' : (color ? color.bg : null);
+          if (fillBgColor) {
+            for (let r = topRow; r <= endRow; r++) {
+              const c = sheet.getCell(r, colSub);
+              c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillBgColor } };
+              c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
+              this.applyBorder(c);
+            }
+          } else {
+            this.applyBorder(cell);
+          }
+
+          if (isCanceled) {
+            for (let r = topRow; r <= endRow; r++) {
+              const cSt = sheet.getCell(r, colSt);
+              cSt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+              this.applyBorder(cSt);
+            }
+          }
+        });
+      };
+
       daySlotsData.forEach((d, dayIdx) => {
-        const colSub1 = 2 + dayIdx * 4;
-        const colSt1 = colSub1 + 1;
-        const colSub2 = colSub1 + 2;
-        const colSt2 = colSub2 + 1;
-
-        // ==========================================
-        // 1학기: 1) 데이터 기본 입력 및 (학번) 학생명 서식 적용
-        // ==========================================
-        for (let i = 0; i < maxBlockRows; i++) {
-          const r = blockStartRow + i;
-          const item = d.items1[i];
-          const cSub = sheet.getCell(r, colSub1);
-          const cSt = sheet.getCell(r, colSt1);
-
-          cSub.value = item ? item.subject : '';
-
-          const isCanceled1 = item && item.subject && getStatusText(statusMap1, item.subject) === '폐강';
-
-          if (item) {
-            if (item.stId) {
-              cSt.value = {
-                richText: [
-                  { 
-                    text: `(${item.stId}) `, 
-                    font: { 
-                      name: '맑은 고딕', 
-                      size: 9, 
-                      strike: isCanceled1,
-                      color: { argb: isCanceled1 ? 'FF94A3B8' : 'FF475569' } 
-                    } 
-                  },
-                  { 
-                    text: item.stName, 
-                    font: { 
-                      name: '맑은 고딕', 
-                      size: 13, 
-                      strike: isCanceled1,
-                      color: { argb: isCanceled1 ? 'FF94A3B8' : 'FF1E293B' } 
-                    } 
-                  }
-                ]
-              };
-            } else {
-              cSt.value = item.stName;
-              cSt.font = { 
-                name: '맑은 고딕', 
-                size: 13, 
-                strike: isCanceled1,
-                color: { argb: isCanceled1 ? 'FF94A3B8' : 'FF1E293B' } 
-              };
-            }
-          } else {
-            cSt.value = '';
-            cSt.font = { name: '맑은 고딕', size: 13 };
-          }
-
-          // (학번) 학생명: 왼쪽 정렬 + 셀에 맞춤(shrinkToFit: true)
-          cSt.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
-
-          // 폐강 과목인 경우 학생 셀 배경 회색 처리 / 해당 학급 학생은 노란색 강조 채우기
-          if (isCanceled1) {
-            cSt.fill = {
-              type: 'pattern',
-              pattern: 'solid',
-              fgColor: { argb: 'FFE2E8F0' }
-            };
-          } else if (classFilter && item) {
-            const isTargetStudent = (
-              (String(item.grade) === String(classFilter.grade) && Number(item.classNum) === Number(classFilter.classNum)) ||
-              (item.stId && item.stId.startsWith(`${classFilter.grade}${String(classFilter.classNum).padStart(2, '0')}`))
-            );
-            if (isTargetStudent) {
-              cSt.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFFFFF00' } // 엑셀 표준 색 샛노란색 (#FFFF00, 해당 학급 학생 강조)
-              };
-            }
-          }
-
-          this.applyBorder(cSub);
-          this.applyBorder(cSt);
+        if (semesterFilter === '1') {
+          const colSub1 = 2 + dayIdx * 2;
+          fillSemesterColumns(d.items1, statusMap1, '1학기', colSub1, colSub1 + 1);
+        } else if (semesterFilter === '2') {
+          const colSub2 = 2 + dayIdx * 2;
+          fillSemesterColumns(d.items2, statusMap2, '2학기', colSub2, colSub2 + 1);
+        } else {
+          const colSub1 = 2 + dayIdx * 4;
+          fillSemesterColumns(d.items1, statusMap1, '1학기', colSub1, colSub1 + 1);
+          fillSemesterColumns(d.items2, statusMap2, '2학기', colSub1 + 2, colSub1 + 3);
         }
-
-        // 1학기: 2) 동일 과목명 세로 병합을 먼저 수행
-        const subSpans1 = [];
-        if (d.items1.length > 0) {
-          let spanStart = 0;
-          while (spanStart < d.items1.length) {
-            let spanEnd = spanStart;
-            while (spanEnd + 1 < d.items1.length && d.items1[spanEnd + 1].subject === d.items1[spanStart].subject) {
-              spanEnd++;
-            }
-            subSpans1.push({ start: spanStart, end: spanEnd, subject: d.items1[spanStart].subject, memo: d.items1[spanStart].memo || '' });
-            if (spanEnd > spanStart) {
-              sheet.mergeCells(blockStartRow + spanStart, colSub1, blockStartRow + spanEnd, colSub1);
-            }
-            spanStart = spanEnd + 1;
-          }
-        }
-
-        // 1학기: 3) 병합 완료 후 -> 과목명 13pt, 줄바꿈, (개설상태) 10pt 가운데 정렬 + 셀에 맞춤
-        subSpans1.forEach(span => {
-          const topRow = blockStartRow + span.start;
-          const endRow = blockStartRow + span.end;
-          const cell = sheet.getCell(topRow, colSub1);
-          const color = getSubjectColor(span.subject);
-          const isCanceled = span.subject && getStatusText(statusMap1, span.subject) === '폐강';
-
-          if (span.subject) {
-            const stText = getStatusText(statusMap1, span.subject);
-            let stColor = 'FF059669'; // 개설: 진한 초록
-            if (stText === '조정') stColor = 'FFD97706'; // 조정: 진한 주황
-            else if (stText === '폐강') stColor = 'FFDC2626'; // 폐강: 진한 빨강
-
-            cell.value = {
-              richText: [
-                {
-                  text: span.subject,
-                  font: {
-                    name: '맑은 고딕',
-                    size: 13,
-                    bold: true,
-                    strike: isCanceled,
-                    color: { argb: isCanceled ? 'FF64748B' : (color ? color.text : 'FF1E293B') }
-                  }
-                },
-                {
-                  text: `\n(1학기/${stText}${span.memo ? '/' + span.memo : ''})`,
-                  font: {
-                    name: '맑은 고딕',
-                    size: 10,
-                    bold: true,
-                    color: { argb: stColor }
-                  }
-                }
-              ]
-            };
-          } else {
-            cell.value = '';
-          }
-
-          // 가운데 정렬, 줄바꿈 허용, 셀에 맞춤 설정
-          cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
-
-          // 배경색 채우기 (폐강 과목은 회색 #E2E8F0, 개설/조정은 고유 파스텔톤)
-          const fillBgColor = isCanceled ? 'FFE2E8F0' : (color ? color.bg : null);
-          if (fillBgColor) {
-            for (let r = topRow; r <= endRow; r++) {
-              const c = sheet.getCell(r, colSub1);
-              c.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: fillBgColor }
-              };
-              c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
-              this.applyBorder(c);
-            }
-          } else {
-            this.applyBorder(cell);
-          }
-
-          if (isCanceled) {
-            for (let r = topRow; r <= endRow; r++) {
-              const cSt = sheet.getCell(r, colSt1);
-              cSt.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFE2E8F0' }
-              };
-              this.applyBorder(cSt);
-            }
-          }
-        });
-
-        // ==========================================
-        // 2학기: 1) 데이터 기본 입력 및 (학번) 학생명 서식 적용
-        // ==========================================
-        for (let i = 0; i < maxBlockRows; i++) {
-          const r = blockStartRow + i;
-          const item = d.items2[i];
-          const cSub = sheet.getCell(r, colSub2);
-          const cSt = sheet.getCell(r, colSt2);
-
-          cSub.value = item ? item.subject : '';
-
-          const isCanceled2 = item && item.subject && getStatusText(statusMap2, item.subject) === '폐강';
-
-          if (item) {
-            if (item.stId) {
-              cSt.value = {
-                richText: [
-                  { 
-                    text: `(${item.stId}) `, 
-                    font: { 
-                      name: '맑은 고딕', 
-                      size: 9, 
-                      strike: isCanceled2,
-                      color: { argb: isCanceled2 ? 'FF94A3B8' : 'FF475569' } 
-                    } 
-                  },
-                  { 
-                    text: item.stName, 
-                    font: { 
-                      name: '맑은 고딕', 
-                      size: 13, 
-                      strike: isCanceled2,
-                      color: { argb: isCanceled2 ? 'FF94A3B8' : 'FF1E293B' } 
-                    } 
-                  }
-                ]
-              };
-            } else {
-              cSt.value = item.stName;
-              cSt.font = { 
-                name: '맑은 고딕', 
-                size: 13, 
-                strike: isCanceled2,
-                color: { argb: isCanceled2 ? 'FF94A3B8' : 'FF1E293B' } 
-              };
-            }
-          } else {
-            cSt.value = '';
-            cSt.font = { name: '맑은 고딕', size: 13 };
-          }
-
-          // (학번) 학생명: 왼쪽 정렬 + 셀에 맞춤(shrinkToFit: true)
-          cSt.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
-
-          // 폐강 과목인 경우 학생 셀 배경 회색 처리 / 해당 학급 학생은 노란색 강조 채우기
-          if (isCanceled2) {
-            cSt.fill = {
-              type: 'pattern',
-              pattern: 'solid',
-              fgColor: { argb: 'FFE2E8F0' }
-            };
-          } else if (classFilter && item) {
-            const isTargetStudent = (
-              (String(item.grade) === String(classFilter.grade) && Number(item.classNum) === Number(classFilter.classNum)) ||
-              (item.stId && item.stId.startsWith(`${classFilter.grade}${String(classFilter.classNum).padStart(2, '0')}`))
-            );
-            if (isTargetStudent) {
-              cSt.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFFFFF00' } // 엑셀 표준 색 샛노란색 (#FFFF00, 해당 학급 학생 강조)
-              };
-            }
-          }
-
-          this.applyBorder(cSub);
-          this.applyBorder(cSt);
-        }
-
-        // 2학기: 2) 동일 과목명 세로 병합을 먼저 수행
-        const subSpans2 = [];
-        if (d.items2.length > 0) {
-          let spanStart = 0;
-          while (spanStart < d.items2.length) {
-            let spanEnd = spanStart;
-            while (spanEnd + 1 < d.items2.length && d.items2[spanEnd + 1].subject === d.items2[spanStart].subject) {
-              spanEnd++;
-            }
-            subSpans2.push({ start: spanStart, end: spanEnd, subject: d.items2[spanStart].subject, memo: d.items2[spanStart].memo || '' });
-            if (spanEnd > spanStart) {
-              sheet.mergeCells(blockStartRow + spanStart, colSub2, blockStartRow + spanEnd, colSub2);
-            }
-            spanStart = spanEnd + 1;
-          }
-        }
-
-        // 2학기: 3) 병합 완료 후 -> 과목명 13pt, 줄바꿈, (개설상태) 10pt 가운데 정렬 + 셀에 맞춤
-        subSpans2.forEach(span => {
-          const topRow = blockStartRow + span.start;
-          const endRow = blockStartRow + span.end;
-          const cell = sheet.getCell(topRow, colSub2);
-          const color = getSubjectColor(span.subject);
-          const isCanceled = span.subject && getStatusText(statusMap2, span.subject) === '폐강';
-
-          if (span.subject) {
-            const stText = getStatusText(statusMap2, span.subject);
-            let stColor = 'FF059669'; // 개설: 진한 초록
-            if (stText === '조정') stColor = 'FFD97706'; // 조정: 진한 주황
-            else if (stText === '폐강') stColor = 'FFDC2626'; // 폐강: 진한 빨강
-
-            cell.value = {
-              richText: [
-                {
-                  text: span.subject,
-                  font: {
-                    name: '맑은 고딕',
-                    size: 13,
-                    bold: true,
-                    strike: isCanceled,
-                    color: { argb: isCanceled ? 'FF64748B' : (color ? color.text : 'FF1E293B') }
-                  }
-                },
-                {
-                  text: `\n(2학기/${stText}${span.memo ? '/' + span.memo : ''})`,
-                  font: {
-                    name: '맑은 고딕',
-                    size: 10,
-                    bold: true,
-                    color: { argb: stColor }
-                  }
-                }
-              ]
-            };
-          } else {
-            cell.value = '';
-          }
-
-          // 가운데 정렬, 줄바꿈 허용, 셀에 맞춤 설정
-          cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
-
-          // 배경색 채우기 (폐강 과목은 회색 #E2E8F0, 개설/조정은 고유 파스텔톤)
-          const fillBgColor = isCanceled ? 'FFE2E8F0' : (color ? color.bg : null);
-          if (fillBgColor) {
-            for (let r = topRow; r <= endRow; r++) {
-              const c = sheet.getCell(r, colSub2);
-              c.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: fillBgColor }
-              };
-              c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true, shrinkToFit: true };
-              this.applyBorder(c);
-            }
-          } else {
-            this.applyBorder(cell);
-          }
-
-          if (isCanceled) {
-            for (let r = topRow; r <= endRow; r++) {
-              const cSt = sheet.getCell(r, colSt2);
-              cSt.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFE2E8F0' }
-              };
-              this.applyBorder(cSt);
-            }
-          }
-        });
       });
 
       periodStartRows.add(blockStartRow);
@@ -1901,8 +1738,8 @@ const ExcelService = {
     const borderDark = { argb: 'FF334155' };
     const borderLight = { argb: 'FFCBD5E1' };
 
-    for (let r = 3; r <= endDataRow; r++) {
-      for (let c = 1; c <= 21; c++) {
+    for (let r = rowDayIdx; r <= endDataRow; r++) {
+      for (let c = 1; c <= totalCols; c++) {
         const cell = sheet.getCell(r, c);
         const curBorder = cell.border || {};
 
@@ -1919,65 +1756,60 @@ const ExcelService = {
         const borderDotted = { argb: 'FF64748B' };
 
         if (c === 1) {
-          // 교시 열: 왼쪽 굵은 선, 오른쪽 굵은 선 (교시와 월요일 사이)
           leftStyle = 'medium';
           leftColor = borderDark;
           rightStyle = 'medium';
           rightColor = borderDark;
-        } else {
-          // c: 2 ~ 21 (월~금, 각 4열씩: 과목1, 학생1, 과목2, 학생2)
-          const subCol = (c - 2) % 4; // 0: 1학기 과목, 1: 1학기 학생, 2: 2학기 과목, 3: 2학기 학생
-
+        } else if (isSingleSemester) {
+          const subCol = (c - 2) % 2;
           if (subCol === 0) {
-            // 요일 시작 (1학기 과목) -> 왼쪽 굵은 선 (요일 구분)
             leftStyle = 'medium';
             leftColor = borderDark;
           } else if (subCol === 1) {
-            // ★ 학기 간 구분: 1학기 끝 (1학기 학생) -> 오른쪽 점선 테두리
+            rightStyle = 'medium';
+            rightColor = borderDark;
+          }
+        } else {
+          const subCol = (c - 2) % 4;
+          if (subCol === 0) {
+            leftStyle = 'medium';
+            leftColor = borderDark;
+          } else if (subCol === 1) {
             rightStyle = 'dotted';
             rightColor = borderDotted;
           } else if (subCol === 2) {
-            // ★ 학기 간 구분: 2학기 시작 (2학기 과목) -> 왼쪽 점선 테두리
             leftStyle = 'dotted';
             leftColor = borderDotted;
           } else if (subCol === 3) {
-            // 요일 끝 (2학기 학생) -> 오른쪽 굵은 선 (요일 구분)
             rightStyle = 'medium';
             rightColor = borderDark;
           }
         }
 
         // 2) 상/하 경계 설정
-        // ★ 교시 간 구분 테두리: 선 스타일 첫 번째의 일반선(thin) 테두리 (굵은 테두리 아님)
         const borderBlack = { argb: 'FF000000' };
 
-        if (r === 3) {
-          // 요일 헤더 맨 위
+        if (r === rowDayIdx) {
           topStyle = 'medium';
           topColor = borderDark;
         }
-        if (r === 5) {
-          // 헤더와 데이터 경계선 (1교시 상단: 일반선 검은색)
+        if (r === rowSubjIdx) {
           bottomStyle = 'thin';
           bottomColor = borderBlack;
         }
-        if (r === 6) {
-          // 데이터 첫 행 상단 (일반선 검은색)
+        if (r === rowSubjIdx + 1) {
           topStyle = 'thin';
           topColor = borderBlack;
         }
         if (periodEndRows.has(r)) {
-          // ★ 교시 간 하단 구분선: 일반선(thin) 검은색 테두리 (굵은 테두리 아님)
           bottomStyle = 'thin';
           bottomColor = borderBlack;
         }
-        if (periodStartRows.has(r) && r > 6) {
-          // ★ 교시 간 상단 구분선: 일반선(thin) 검은색 테두리 (굵은 테두리 아님)
+        if (periodStartRows.has(r) && r > rowSubjIdx + 1) {
           topStyle = 'thin';
           topColor = borderBlack;
         }
         if (r === endDataRow) {
-          // 표 맨 아래 외곽선
           bottomStyle = 'medium';
           bottomColor = borderDark;
         }
@@ -1990,6 +1822,9 @@ const ExcelService = {
         };
       }
     }
+
+    // 전체 인쇄 영역 설정 (가로·세로 한 페이지에 가득 차게)
+    sheet.pageSetup.printArea = `A1:${lastColLetter}${endDataRow}`;
   },
 
   buildTimetableSheet(sheet, periods, days, studentList, subjectColorMap, titleText) {

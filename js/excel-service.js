@@ -761,20 +761,20 @@ const ExcelService = {
   },
 
   // 5. 결괏값 형태 1: 학급 시간표 형태 (파스텔톤 디자인 멀티시트 엑셀)
-  async exportTimetableExcel(periods, days, students, subjectColorMap, academicYear = '2026', semester = '1', schoolName = '강원온라인학교', courseEnrollments = null, masterStudents = null, courseStatus = null, yearData = null, noticeText = '', foldedPeriodRange = null) {
+  async exportTimetableExcel(periods, days, students, subjectColorMap, academicYear = '2026', semester = '1', schoolName = '강원온라인학교', courseEnrollments = null, masterStudents = null, courseStatus = null, yearData = null, noticeText = '', foldedPeriodRange = null, includeCanceled = true) {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = `${schoolName} 시간표 시스템`;
 
-    // 5-0. [1학기 통합 시간표] / [2학기 통합 시간표] 분리 시트 (가장 앞부분 위치) + [1,2학기 통합시간표]
+    // 5-0. [1,2학기 통합시간표] (가장 앞) + [1학기 통합 시간표] / [2학기 통합 시간표] 분리 시트
     if (yearData && typeof yearData === 'object') {
+      const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ showGridLines: true, zoomScale: 40 }] });
+      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, null, includeCanceled);
+
       const sem1Sheet = workbook.addWorksheet('1학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
-      this.buildUnifiedSemesterTimetableSheet(sem1Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '1');
+      this.buildUnifiedSemesterTimetableSheet(sem1Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '1', includeCanceled);
 
       const sem2Sheet = workbook.addWorksheet('2학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
-      this.buildUnifiedSemesterTimetableSheet(sem2Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '2');
-
-      const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ showGridLines: true, zoomScale: 40 }] });
-      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, null);
+      this.buildUnifiedSemesterTimetableSheet(sem2Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '2', includeCanceled);
     }
 
     // 5-1. 학년-반별 개별 시트 자동 생성
@@ -823,7 +823,9 @@ const ExcelService = {
         noticeText,
         subjectColorMap,
         { grade, classNum },
-        foldedPeriodRange
+        foldedPeriodRange,
+        null,
+        includeCanceled
       );
     }
 
@@ -898,6 +900,7 @@ const ExcelService = {
           if (!Array.isArray(studentIds) || studentIds.length === 0) return;
           addedFromEnroll = true;
           const statusText = getStatusLabelForSem(statusMap, subject);
+          if (!includeCanceled && statusText === '폐강') return;
           studentIds.forEach(id => {
             const m = masterMap.get(id);
             const code = m ? m.code : '';
@@ -927,6 +930,7 @@ const ExcelService = {
           if (!seen.has(key)) {
             seen.add(key);
             const statusText = getStatusLabelForSem(statusMap, s.subject);
+            if (!includeCanceled && statusText === '폐강') return;
             const mFallback = masterMap.get(s.name);
             rosterRows.push({
               academicYear: `${academicYear}학년도`,
@@ -958,6 +962,7 @@ const ExcelService = {
         Object.entries(courseEnrollments).forEach(([subject, studentIds]) => {
           if (!Array.isArray(studentIds)) return;
           const statusText = getStatusLabelForSem(courseStatus, subject);
+          if (!includeCanceled && statusText === '폐강') return;
           studentIds.forEach(id => {
             const m = studentMasterMap.get(id);
             const code = m ? (m.studentCode || this.getStudentCode(m)) : '';
@@ -1089,7 +1094,7 @@ const ExcelService = {
   // - [폐강 과목] 과목명 취소선(strike: true) 적용, 과목 및 학생 셀 배경 연회색(#E2E8F0) 처리
   // - [인쇄 설정] 가로 B4 1장에 꽉 차게 인쇄 (fitToWidth: 1, fitToHeight: 1, simplex)
   // =========================================================================
-  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null, foldedPeriodRange = null, semesterFilter = null) {
+  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null, foldedPeriodRange = null, semesterFilter = null, includeCanceled = true) {
     const sem1Data = (yearData && yearData['1']) || {};
     const sem2Data = (yearData && yearData['2']) || {};
     const isSingleSemester = semesterFilter === '1' || semesterFilter === '2';
@@ -1348,6 +1353,7 @@ const ExcelService = {
     const getSlotItems = (semData, dayId, period) => {
       if (!semData || typeof semData !== 'object') return [];
 
+      const semStatusMap = semData.courseStatus || {};
       const periodIdStr = String(period.id);
       const periodNum = period.period;
 
@@ -1355,6 +1361,7 @@ const ExcelService = {
       if (Array.isArray(semData.students) && semData.students.length > 0) {
         const matching = semData.students.filter(s => {
           if (!s || !s.subject) return false;
+          if (!includeCanceled && (getStatusText(semStatusMap, s.subject) === '폐강' || s.status === 'canceled')) return false;
           if (s.day !== dayId) return false;
           const matchPeriodId = s.periodId && String(s.periodId) === periodIdStr;
           const matchPeriodNum = s.period !== undefined && s.period !== null && s.period === periodNum;
@@ -1434,9 +1441,11 @@ const ExcelService = {
       const matchedSubjects = [];
       Object.entries(schedules).forEach(([subject, scheduleSlots]) => {
         if (!scheduleSlots) return;
+        if (!includeCanceled && getStatusText(semStatusMap, subject) === '폐강') return;
         const slotsArray = Array.isArray(scheduleSlots) ? scheduleSlots : [scheduleSlots];
         const matchedSlot = slotsArray.find(slot => {
           if (!slot || slot.day !== dayId) return false;
+          if (!includeCanceled && slot.status === 'canceled') return false;
           const matchId = slot.periodId && String(slot.periodId) === periodIdStr;
           const matchNum = slot.period !== undefined && slot.period !== null && slot.period === periodNum;
           return matchId || matchNum;

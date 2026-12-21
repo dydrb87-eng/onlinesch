@@ -767,13 +767,13 @@ const ExcelService = {
 
     // 5-0. [1,2학기 통합시간표] (가장 앞) + [1학기 통합 시간표] / [2학기 통합 시간표] 분리 시트
     if (yearData && typeof yearData === 'object') {
-      const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ showGridLines: true, zoomScale: 40 }] });
+      const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true, zoomScale: 40 }] });
       this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, null, includeCanceled);
 
-      const sem1Sheet = workbook.addWorksheet('1학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
+      const sem1Sheet = workbook.addWorksheet('1학기 통합 시간표', { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true, zoomScale: 60 }] });
       this.buildUnifiedSemesterTimetableSheet(sem1Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '1', includeCanceled);
 
-      const sem2Sheet = workbook.addWorksheet('2학기 통합 시간표', { views: [{ showGridLines: true, zoomScale: 60 }] });
+      const sem2Sheet = workbook.addWorksheet('2학기 통합 시간표', { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true, zoomScale: 60 }] });
       this.buildUnifiedSemesterTimetableSheet(sem2Sheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange, '2', includeCanceled);
     }
 
@@ -813,7 +813,7 @@ const ExcelService = {
     for (const cls of sortedClasses) {
       const [grade, classNum] = cls.split('-').map(Number);
       const sheetName = `${grade}학년 ${classNum}반`;
-      const classSheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: true, zoomScale: 40 }] });
+      const classSheet = workbook.addWorksheet(sheetName, { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true, zoomScale: 40 }] });
       this.buildUnifiedSemesterTimetableSheet(
         classSheet,
         periods,
@@ -830,7 +830,7 @@ const ExcelService = {
     }
 
     // 5-2. [전체 수강신청 내역] 시트 구성 (1,2학기 구분 없이 전체 대상)
-    const rosterSheet = workbook.addWorksheet('전체 수강신청 내역', { views: [{ showGridLines: true }] });
+    const rosterSheet = workbook.addWorksheet('전체 수강신청 내역', { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true }] });
     rosterSheet.columns = [
       { header: '학년도', key: 'academicYear', width: 14 },
       { header: '학기', key: 'semester', width: 11 },
@@ -1107,6 +1107,7 @@ const ExcelService = {
     sheet.views = [
       {
         state: 'normal',
+        view: 'pageBreakPreview',
         showGridLines: true,
         zoomScale: isSingleSemester ? 60 : 40
       }

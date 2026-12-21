@@ -7522,6 +7522,8 @@ class TimetableApp {
     document.getElementById('edit-student-num').value = student.studentNum !== null && student.studentNum !== undefined ? student.studentNum : 1;
     document.getElementById('edit-student-name').value = student.name || '';
     document.getElementById('edit-student-code').value = student.studentCode || ExcelService.getStudentCode(student);
+    const phoneInput = document.getElementById('edit-student-phone');
+    if (phoneInput) phoneInput.value = student.phone || '';
 
     // 수강 중인 과목 체크박스 렌더링
     const container = document.getElementById('edit-student-subject-checkboxes');
@@ -7602,6 +7604,7 @@ class TimetableApp {
     const name = document.getElementById('edit-student-name').value.trim();
     const codeInput = document.getElementById('edit-student-code').value.trim();
     const studentCode = codeInput || ExcelService.getStudentCode({ grade, classNum, studentNum });
+    const phone = (document.getElementById('edit-student-phone')?.value || '').trim();
 
     if (!name) {
       alert('학생 성명을 입력해주세요.');
@@ -7616,6 +7619,7 @@ class TimetableApp {
     student.studentNum = studentNum;
     student.name = name;
     student.studentCode = studentCode;
+    student.phone = phone;
 
     // 수강 과목 갱신
     const checkedInputs = Array.from(document.querySelectorAll('input[name="edit-student-course"]:checked'));

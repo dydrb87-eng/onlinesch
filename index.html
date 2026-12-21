@@ -1388,11 +1388,17 @@
             </div>
           </div>
 
-          <div class="mt-2 flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200">
-            <span class="text-slate-500 font-medium">학번 코드 (자동생성):</span>
-            <div class="flex items-center gap-1.5">
-              <input type="text" id="edit-student-code" class="w-24 px-2 py-0.5 bg-white border border-slate-300 rounded text-center font-bold text-blue-700" title="필요시 직접 수정 가능">
-              <button type="button" onclick="window.app.autoRecalculateEditStudentCode()" class="px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 text-[10px] font-bold rounded" title="학년·반·번호 기준 재계산">자동</button>
+          <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200">
+              <span class="text-slate-500 font-medium">학번 코드:</span>
+              <div class="flex items-center gap-1.5">
+                <input type="text" id="edit-student-code" class="w-24 px-2 py-0.5 bg-white border border-slate-300 rounded text-center font-bold text-blue-700" title="필요시 직접 수정 가능">
+                <button type="button" onclick="window.app.autoRecalculateEditStudentCode()" class="px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 text-[10px] font-bold rounded" title="학년·반·번호 기준 재계산">자동</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 p-2 bg-slate-50 rounded-lg border border-slate-200">
+              <label for="edit-student-phone" class="text-slate-500 font-medium shrink-0">연락처:</label>
+              <input type="tel" id="edit-student-phone" placeholder="예: 010-1234-5678" class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded font-semibold text-slate-800 focus:ring-1 focus:ring-blue-500" title="학생 연락처 입력">
             </div>
           </div>
         </div>
@@ -1964,9 +1970,9 @@
   <!-- Scripts -->
   <script src="js/sample-data.js?v=20261103_01"></script>
   <script src="js/file-storage-service.js?v=20261103_01"></script>
-  <script src="js/excel-service.js?v=20261209_01"></script>
+  <script src="js/excel-service.js?v=20261221_01"></script>
   <script src="js/cloud-sync.js?v=20261103_01"></script>
-  <script src="js/app.js?v=20261221_02"></script>
+  <script src="js/app.js?v=20261221_03"></script>
   <script>
     lucide.createIcons();
 

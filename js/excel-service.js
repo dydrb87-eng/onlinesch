@@ -826,13 +826,17 @@ const ExcelService = {
       { header: '학년도', key: 'academicYear', width: 14 },
       { header: '학기', key: 'semester', width: 11 },
       { header: '과목명', key: 'subject', width: 28 },
+      { header: '학년', key: 'grade', width: 8 },
+      { header: '반', key: 'classNum', width: 8 },
+      { header: '번호', key: 'studentNum', width: 8 },
       { header: '학번', key: 'studentCode', width: 14 },
       { header: '학생 이름', key: 'studentName', width: 16 },
+      { header: '연락처', key: 'phone', width: 16 },
       { header: '개설/조정/폐강', key: 'statusText', width: 16 }
     ];
 
-    // 자동 필터 적용 (A1부터 F1까지 드롭다운 필터 생성)
-    rosterSheet.autoFilter = 'A1:F1';
+    // 자동 필터 적용 (A1부터 J1까지 드롭다운 필터 생성)
+    rosterSheet.autoFilter = 'A1:J1';
 
     // 헤더 행 스타일
     const rHeaderRow = rosterSheet.getRow(1);
@@ -869,8 +873,16 @@ const ExcelService = {
       masterStudents.forEach(m => {
         if (!m) return;
         const code = m.studentCode || (m.grade && m.classNum && m.studentNum ? `${m.grade}${String(m.classNum).padStart(2,'0')}${String(m.studentNum).padStart(2,'0')}` : '');
-        if (m.id) masterMap.set(m.id, { code, name: m.name });
-        if (m.name) masterMap.set(m.name, { code, name: m.name });
+        const info = {
+          grade: m.grade ?? '',
+          classNum: m.classNum ?? '',
+          studentNum: m.studentNum ?? '',
+          code,
+          name: m.name,
+          phone: m.phone || ''
+        };
+        if (m.id) masterMap.set(m.id, info);
+        if (m.name) masterMap.set(m.name, info);
       });
 
       let addedFromEnroll = false;
@@ -887,8 +899,12 @@ const ExcelService = {
               academicYear: `${academicYear}학년도`,
               semester: semLabel,
               subject: subject,
+              grade: m ? m.grade : '',
+              classNum: m ? m.classNum : '',
+              studentNum: m ? m.studentNum : '',
               studentCode: code,
               studentName: name,
+              phone: m ? m.phone : '',
               statusText: statusText
             });
           });
@@ -904,12 +920,17 @@ const ExcelService = {
           if (!seen.has(key)) {
             seen.add(key);
             const statusText = getStatusLabelForSem(statusMap, s.subject);
+            const mFallback = masterMap.get(s.name);
             rosterRows.push({
               academicYear: `${academicYear}학년도`,
               semester: semLabel,
               subject: s.subject,
+              grade: s.grade ?? (mFallback ? mFallback.grade : ''),
+              classNum: s.classNum ?? (mFallback ? mFallback.classNum : ''),
+              studentNum: s.studentNum ?? (mFallback ? mFallback.studentNum : ''),
               studentCode: code,
               studentName: s.name,
+              phone: s.phone || (mFallback ? mFallback.phone : ''),
               statusText: statusText
             });
           }
@@ -938,8 +959,12 @@ const ExcelService = {
               academicYear: `${academicYear}학년도`,
               semester: `${semester}학기`,
               subject: subject,
+              grade: m ? (m.grade ?? '') : '',
+              classNum: m ? (m.classNum ?? '') : '',
+              studentNum: m ? (m.studentNum ?? '') : '',
               studentCode: code,
               studentName: name,
+              phone: m ? (m.phone || '') : '',
               statusText: statusText
             });
           });
@@ -982,8 +1007,12 @@ const ExcelService = {
         academicYear: rData.academicYear,
         semester: rData.semester,
         subject: rData.subject,
+        grade: rData.grade,
+        classNum: rData.classNum,
+        studentNum: rData.studentNum,
         studentCode: rData.studentCode,
         studentName: rData.studentName,
+        phone: rData.phone,
         statusText: rData.statusText
       });
       row.height = 24;
@@ -1006,8 +1035,8 @@ const ExcelService = {
           fillBgColor = 'FFFFFF00';
         }
 
-        // 6열 상태 텍스트 색상
-        if (colNum === 6) {
+        // 10열 상태 텍스트 색상
+        if (colNum === 10) {
           cellBold = true;
           if (rData.statusText === '개설') cellColor = 'FF059669'; // 진한 초록
           else if (rData.statusText === '조정') cellColor = 'FFD97706'; // 진한 주황

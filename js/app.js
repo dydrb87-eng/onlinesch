@@ -4820,21 +4820,8 @@ class TimetableApp {
 
     let bodyHtml = '';
 
-    // 1. 개설 과목 섹션 헤더 & 버킷
-    bodyHtml += `
-      <div id="bucket-section-open" class="mb-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center justify-between text-emerald-950 shadow-2xs">
-        <div class="flex items-center gap-2">
-          <span class="p-1.5 rounded-xl bg-emerald-100 text-emerald-800 font-bold shrink-0">🟢</span>
-          <div>
-            <div class="font-extrabold text-sm flex items-center gap-2">
-              <span>개설 과목 목록</span>
-              <span class="px-2 py-0.5 text-xs rounded-full bg-emerald-200 text-emerald-900 font-black">${openSubs.length}개</span>
-            </div>
-            <div class="text-[11px] text-emerald-700">정상 개설되어 시간표 배정 및 수강생 편제가 활성화된 과목입니다.</div>
-          </div>
-        </div>
-      </div>
-    `;
+    // 1. 개설 과목 섹션 (안내 배너 제거, 점프 스크롤용 앵커만 유지)
+    bodyHtml += `<div id="bucket-section-open"></div>`;
     if (openSubs.length > 0) {
       bodyHtml += openSubs.map(s => renderBucketCard(s, false)).join('');
     } else {

@@ -4635,10 +4635,10 @@ class TimetableApp {
 
                     <!-- 수강생 추가 검색 인풋창 (엔터 시 학생 추가) -->
                     <div class="relative inline-flex items-center">
-                      <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none"></i>
+                      <i data-lucide="user-plus" class="w-3.5 h-3.5 text-indigo-600 absolute left-2 pointer-events-none"></i>
                       <input type="text"
                              id="bucket-search-input-${safeSub}"
-                             class="pl-6 pr-6 py-1 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 w-28 hover:w-40 focus:w-40 transition-all font-normal shadow-2xs"
+                             class="pl-7 pr-7 py-1 text-xs bg-indigo-50/90 hover:bg-indigo-50 focus:bg-white border-2 border-indigo-300 rounded-lg text-indigo-950 placeholder-indigo-600/80 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 focus:border-indigo-500 w-32 hover:w-44 focus:w-44 transition-all font-semibold shadow-2xs"
                              placeholder="수강생 추가"
                              autocomplete="off"
                              onkeydown="window.app.handleBucketStudentSearchKeyDown(event, decodeURIComponent('${safeSub}'))"
@@ -4647,9 +4647,9 @@ class TimetableApp {
                              title="학생 이름을 입력 후 Enter를 누르면 과목에 즉시 추가됩니다" />
                       <button type="button"
                               onclick="event.stopPropagation(); const inp=document.getElementById('bucket-search-input-${safeSub}'); if(inp && inp.value.trim()){ window.app.handleAddStudentToBucketByQuery(decodeURIComponent('${safeSub}'), inp.value); inp.value=''; }"
-                              class="absolute right-1 text-slate-400 hover:text-indigo-600 p-0.5 rounded transition cursor-pointer"
+                              class="absolute right-1 bg-indigo-600 hover:bg-indigo-700 text-white p-0.5 rounded-md transition cursor-pointer shadow-2xs"
                               title="수강생 추가">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <i data-lucide="plus" class="w-3 h-3"></i>
                       </button>
                       <!-- 자동완성 추천 드롭다운 -->
                       <div id="bucket-search-dropdown-${safeSub}"

@@ -4679,139 +4679,146 @@ class TimetableApp {
               </div>
             </div>
 
-            <!-- 수강 학생 명단 영역 -->
-            <div>
-              <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5 flex-wrap gap-2">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
-                    <span>수강 학생 명단 (${studentIds.length}명)</span>
-                  </span>
+            <!-- 과목명 아래 2단 배치: 좌측(수강 학생 명단) / 우측(과목 시간표 설정) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
 
-                  <!-- 수강생 추가 검색 인풋창 (엔터 시 학생 추가) -->
-                  <div class="relative inline-flex items-center">
-                    <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none"></i>
-                    <input type="text"
-                           id="bucket-search-input-${safeSub}"
-                           class="pl-6 pr-6 py-1 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 w-28 hover:w-40 focus:w-40 transition-all font-normal shadow-2xs"
-                           placeholder="수강생 추가"
-                           autocomplete="off"
-                           onkeydown="window.app.handleBucketStudentSearchKeyDown(event, decodeURIComponent('${safeSub}'))"
-                           oninput="window.app.handleBucketStudentSearchInput(event, decodeURIComponent('${safeSub}'))"
-                           onclick="event.stopPropagation()"
-                           title="학생 이름을 입력 후 Enter를 누르면 과목에 즉시 추가됩니다" />
-                    <button type="button"
-                            onclick="event.stopPropagation(); const inp=document.getElementById('bucket-search-input-${safeSub}'); if(inp && inp.value.trim()){ window.app.handleAddStudentToBucketByQuery(decodeURIComponent('${safeSub}'), inp.value); inp.value=''; }"
-                            class="absolute right-1 text-slate-400 hover:text-indigo-600 p-0.5 rounded transition cursor-pointer"
-                            title="수강생 추가">
-                      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    </button>
-                    <!-- 자동완성 추천 드롭다운 -->
-                    <div id="bucket-search-dropdown-${safeSub}"
-                         class="bucket-search-dropdown absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 hidden max-h-56 overflow-y-auto">
+              <!-- 좌측: 수강 학생 명단 영역 -->
+              <div class="xl:col-span-7 min-w-0">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5 flex-wrap gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="flex items-center gap-1.5 shrink-0">
+                      <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                      <span>수강 학생 명단 (${studentIds.length}명)</span>
+                    </span>
+
+                    <!-- 수강생 추가 검색 인풋창 (엔터 시 학생 추가) -->
+                    <div class="relative inline-flex items-center">
+                      <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none"></i>
+                      <input type="text"
+                             id="bucket-search-input-${safeSub}"
+                             class="pl-6 pr-6 py-1 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 w-28 hover:w-40 focus:w-40 transition-all font-normal shadow-2xs"
+                             placeholder="수강생 추가"
+                             autocomplete="off"
+                             onkeydown="window.app.handleBucketStudentSearchKeyDown(event, decodeURIComponent('${safeSub}'))"
+                             oninput="window.app.handleBucketStudentSearchInput(event, decodeURIComponent('${safeSub}'))"
+                             onclick="event.stopPropagation()"
+                             title="학생 이름을 입력 후 Enter를 누르면 과목에 즉시 추가됩니다" />
+                      <button type="button"
+                              onclick="event.stopPropagation(); const inp=document.getElementById('bucket-search-input-${safeSub}'); if(inp && inp.value.trim()){ window.app.handleAddStudentToBucketByQuery(decodeURIComponent('${safeSub}'), inp.value); inp.value=''; }"
+                              class="absolute right-1 text-slate-400 hover:text-indigo-600 p-0.5 rounded transition cursor-pointer"
+                              title="수강생 추가">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <!-- 자동완성 추천 드롭다운 -->
+                      <div id="bucket-search-dropdown-${safeSub}"
+                           class="bucket-search-dropdown absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 hidden max-h-56 overflow-y-auto">
+                      </div>
                     </div>
                   </div>
+
+                  ${studentIds.length > 0 ? `
+                    <button type="button" onclick="window.app.handleClearBucketStudents(decodeURIComponent('${safeSub}'))" class="text-xs text-slate-400 hover:text-red-600 font-medium transition flex items-center gap-1 cursor-pointer">
+                      <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                      <span>전체 비우기</span>
+                    </button>
+                  ` : ''}
                 </div>
 
-                ${studentIds.length > 0 ? `
-                  <button type="button" onclick="window.app.handleClearBucketStudents(decodeURIComponent('${safeSub}'))" class="text-xs text-slate-400 hover:text-red-600 font-medium transition flex items-center gap-1 cursor-pointer">
-                    <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
-                    <span>전체 비우기</span>
-                  </button>
-                ` : ''}
-              </div>
-
-              <div class="flex flex-wrap content-start gap-2 min-h-[64px] max-h-72 overflow-y-auto p-3.5 bg-slate-50/90 rounded-xl border border-slate-200">
-                ${studentIds.length > 0 ? studentIds
-                  .map(stId => masterMap.get(stId))
-                  .filter(Boolean)
-                  .sort((a, b) => {
-                    const codeA = String(a.studentCode || ExcelService.getStudentCode(a) || '').trim();
-                    const codeB = String(b.studentCode || ExcelService.getStudentCode(b) || '').trim();
-                    const codeCmp = codeA.localeCompare(codeB, undefined, { numeric: true });
-                    if (codeCmp !== 0) return codeCmp;
-                    return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
-                  })
-                  .map(m => {
-                    const code = m.studentCode || ExcelService.getStudentCode(m);
-                    return `
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-800 shadow-2xs hover:border-blue-400 hover:shadow-xs transition cursor-pointer group" 
-                          onclick="window.app.openEditStudentModal('${m.id}')" 
-                          title="클릭하여 학생 정보(학번·이름·수강과목) 수정">
-                      <span class="font-mono text-[11px] text-slate-500 font-bold">${code}</span>
-                      <span class="font-bold text-slate-900 group-hover:text-blue-600">${m.name}</span>
-                      <i data-lucide="edit-2" class="w-2.5 h-2.5 text-slate-300 group-hover:text-blue-500"></i>
-                      <button type="button" 
-                              onclick="event.stopPropagation(); window.app.handleRemoveStudentFromCourse(decodeURIComponent('${safeSub}'), '${m.id}')" 
-                              class="text-slate-400 hover:text-red-600 ml-1 text-sm font-bold leading-none p-0.5" title="수강 제외">&times;</button>
-                    </span>
-                  `;
-                  }).join('') : `
-                  <div class="text-xs text-slate-400 py-3 px-4 flex items-center justify-center w-full gap-2">
-                    <i data-lucide="arrow-left" class="w-4 h-4 text-indigo-400"></i>
-                    <span>좌측 <strong>과목 목록</strong>으로 학생 카드를 드래그하여 편제하세요.</span>
-                  </div>
-                `}
-              </div>
-            </div>
-
-            <!-- 과목 시간표 편성 영역 -->
-            ${isExcludedGroup ? `
-              <div class="pt-3 border-t border-slate-200">
-                <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 text-xs flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
-                    <span>이 과목은 ${status === 'closed' ? '폐강' : '제외'} 상태로 종합 시간표에 배치되지 않습니다.</span>
-                  </div>
-                  <span class="text-[11px] font-semibold text-slate-400">상단 복구 버튼으로 재활성화 가능</span>
-                </div>
-              </div>
-            ` : `
-              <div class="pt-3.5 border-t border-slate-200 flex flex-col gap-2">
-                <div class="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span class="flex items-center gap-1.5">
-                    <i data-lucide="clock" class="w-4 h-4 text-indigo-600"></i>
-                    <span>과목 시간표 설정 (종합 시간표 연동 배치)</span>
-                  </span>
-                  <span class="text-xs text-indigo-700 font-bold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">${schedules.length}시간 편성</span>
-                </div>
-
-                <div class="flex items-center gap-2">
-                  <select id="bucket-day-${sub}" class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-1 focus:ring-indigo-500">
-                    ${activeDays.map(d => `<option value="${d.id}">${d.fullName}</option>`).join('')}
-                  </select>
-                  <select id="bucket-period-${sub}" class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-1 focus:ring-indigo-500">
-                    ${regularPeriods.map(p => `<option value="${p.id}">${p.name} (${p.startTime})</option>`).join('')}
-                  </select>
-                  <button type="button" 
-                          onclick="window.app.handleAddBucketSchedule(decodeURIComponent('${safeSub}'))" 
-                          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg transition whitespace-nowrap shadow-xs flex items-center gap-1 cursor-pointer">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    <span>시간 추가</span>
-                  </button>
-                </div>
-
-                <div class="flex flex-wrap gap-1.5 mt-1 min-h-[30px] items-center">
-                  ${schedules.length > 0 ? schedules.map(sch => {
-                    const dayName = ExcelService.dayIdToName(sch.day);
-                    const periodObj = this.periods.find(p => p.id === sch.periodId || (!sch.periodId && p.period === sch.period));
-                    const periodName = periodObj ? periodObj.name : `${sch.period}교시`;
-                    const sym = ExcelService.getStatusSymbol(sch.status || 'confirmed');
-                    return `
-                      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 shadow-2xs">
-                        <span>${sym}</span>
-                        <span>${dayName} ${periodName}</span>
+                <div class="flex flex-wrap content-start gap-2 min-h-[64px] max-h-72 overflow-y-auto p-3.5 bg-slate-50/90 rounded-xl border border-slate-200">
+                  ${studentIds.length > 0 ? studentIds
+                    .map(stId => masterMap.get(stId))
+                    .filter(Boolean)
+                    .sort((a, b) => {
+                      const codeA = String(a.studentCode || ExcelService.getStudentCode(a) || '').trim();
+                      const codeB = String(b.studentCode || ExcelService.getStudentCode(b) || '').trim();
+                      const codeCmp = codeA.localeCompare(codeB, undefined, { numeric: true });
+                      if (codeCmp !== 0) return codeCmp;
+                      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+                    })
+                    .map(m => {
+                      const code = m.studentCode || ExcelService.getStudentCode(m);
+                      return `
+                      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-800 shadow-2xs hover:border-blue-400 hover:shadow-xs transition cursor-pointer group" 
+                            onclick="window.app.openEditStudentModal('${m.id}')" 
+                            title="클릭하여 학생 정보(학번·이름·수강과목) 수정">
+                        <span class="font-mono text-[11px] text-slate-500 font-bold">${code}</span>
+                        <span class="font-bold text-slate-900 group-hover:text-blue-600">${m.name}</span>
+                        <i data-lucide="edit-2" class="w-2.5 h-2.5 text-slate-300 group-hover:text-blue-500"></i>
                         <button type="button" 
-                                onclick="window.app.handleRemoveBucketSchedule(decodeURIComponent('${safeSub}'), '${sch.id || (sch.day + '_' + sch.periodId)}')"
-                                class="text-indigo-400 hover:text-red-600 ml-1 text-sm font-bold" title="시간표에서 배치 해제">&times;</button>
+                                onclick="event.stopPropagation(); window.app.handleRemoveStudentFromCourse(decodeURIComponent('${safeSub}'), '${m.id}')" 
+                                class="text-slate-400 hover:text-red-600 ml-1 text-sm font-bold leading-none p-0.5" title="수강 제외">&times;</button>
                       </span>
                     `;
-                  }).join('') : `
-                    <span class="text-xs text-slate-400 italic">아직 시간표에 배치된 시간이 없습니다. 요일과 교시를 선택 후 추가하세요.</span>
+                    }).join('') : `
+                    <div class="text-xs text-slate-400 py-3 px-4 flex items-center justify-center w-full gap-2">
+                      <i data-lucide="arrow-left" class="w-4 h-4 text-indigo-400"></i>
+                      <span>좌측 <strong>과목 목록</strong>으로 학생 카드를 드래그하여 편제하세요.</span>
+                    </div>
                   `}
                 </div>
               </div>
-            `}
+
+              <!-- 우측: 과목 시간표 설정 영역 -->
+              <div class="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 xl:pl-4">
+                ${isExcludedGroup ? `
+                  <div class="pt-3 border-t border-slate-200 xl:pt-0 xl:border-t-0">
+                    <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 text-xs flex flex-col gap-1.5">
+                      <div class="flex items-center gap-2 font-semibold text-slate-600">
+                        <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                        <span>이 과목은 폐강 상태로 종합 시간표에 배치되지 않습니다.</span>
+                      </div>
+                      <span class="text-[11px] text-slate-400">상단 상태를 '개설' 또는 '조정'으로 변경하면 재활성화됩니다.</span>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="pt-3.5 border-t border-slate-200 xl:pt-0 xl:border-t-0 flex flex-col gap-2">
+                    <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                      <span class="flex items-center gap-1.5">
+                        <i data-lucide="clock" class="w-4 h-4 text-indigo-600"></i>
+                        <span>과목 시간표 설정</span>
+                      </span>
+                      <span class="text-xs text-indigo-700 font-bold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">${schedules.length}시간 편성</span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                      <select id="bucket-day-${sub}" class="flex-1 min-w-[78px] px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-1 focus:ring-indigo-500">
+                        ${activeDays.map(d => `<option value="${d.id}">${d.fullName}</option>`).join('')}
+                      </select>
+                      <select id="bucket-period-${sub}" class="flex-1 min-w-[110px] px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-1 focus:ring-indigo-500">
+                        ${regularPeriods.map(p => `<option value="${p.id}">${p.name} (${p.startTime})</option>`).join('')}
+                      </select>
+                      <button type="button" 
+                              onclick="window.app.handleAddBucketSchedule(decodeURIComponent('${safeSub}'))" 
+                              class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg transition whitespace-nowrap shadow-xs flex items-center gap-1 cursor-pointer shrink-0">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>시간 추가</span>
+                      </button>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 mt-1 min-h-[30px] items-center">
+                      ${schedules.length > 0 ? schedules.map(sch => {
+                        const dayName = ExcelService.dayIdToName(sch.day);
+                        const periodObj = this.periods.find(p => p.id === sch.periodId || (!sch.periodId && p.period === sch.period));
+                        const periodName = periodObj ? periodObj.name : `${sch.period}교시`;
+                        const sym = ExcelService.getStatusSymbol(sch.status || 'confirmed');
+                        return `
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 shadow-2xs">
+                            <span>${sym}</span>
+                            <span>${dayName} ${periodName}</span>
+                            <button type="button" 
+                                    onclick="window.app.handleRemoveBucketSchedule(decodeURIComponent('${safeSub}'), '${sch.id || (sch.day + '_' + sch.periodId)}')"
+                                    class="text-indigo-400 hover:text-red-600 ml-1 text-sm font-bold" title="시간표에서 배치 해제">&times;</button>
+                          </span>
+                        `;
+                      }).join('') : `
+                        <span class="text-xs text-slate-400 italic">아직 시간표에 배치된 시간이 없습니다. 요일과 교시를 선택 후 추가하세요.</span>
+                      `}
+                    </div>
+                  </div>
+                `}
+              </div>
+
+            </div>
 
           </div>
         </div>

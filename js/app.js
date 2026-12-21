@@ -4729,11 +4729,19 @@ class TimetableApp {
               </div>
 
               <div class="flex flex-wrap content-start gap-2 min-h-[64px] max-h-72 overflow-y-auto p-3.5 bg-slate-50/90 rounded-xl border border-slate-200">
-                ${studentIds.length > 0 ? studentIds.map(stId => {
-                  const m = masterMap.get(stId);
-                  if (!m) return '';
-                  const code = m.studentCode || ExcelService.getStudentCode(m);
-                  return `
+                ${studentIds.length > 0 ? studentIds
+                  .map(stId => masterMap.get(stId))
+                  .filter(Boolean)
+                  .sort((a, b) => {
+                    const codeA = String(a.studentCode || ExcelService.getStudentCode(a) || '').trim();
+                    const codeB = String(b.studentCode || ExcelService.getStudentCode(b) || '').trim();
+                    const codeCmp = codeA.localeCompare(codeB, undefined, { numeric: true });
+                    if (codeCmp !== 0) return codeCmp;
+                    return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+                  })
+                  .map(m => {
+                    const code = m.studentCode || ExcelService.getStudentCode(m);
+                    return `
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-800 shadow-2xs hover:border-blue-400 hover:shadow-xs transition cursor-pointer group" 
                           onclick="window.app.openEditStudentModal('${m.id}')" 
                           title="클릭하여 학생 정보(학번·이름·수강과목) 수정">
@@ -4745,7 +4753,7 @@ class TimetableApp {
                               class="text-slate-400 hover:text-red-600 ml-1 text-sm font-bold leading-none p-0.5" title="수강 제외">&times;</button>
                     </span>
                   `;
-                }).join('') : `
+                  }).join('') : `
                   <div class="text-xs text-slate-400 py-3 px-4 flex items-center justify-center w-full gap-2">
                     <i data-lucide="arrow-left" class="w-4 h-4 text-indigo-400"></i>
                     <span>좌측 <strong>과목 목록</strong>으로 학생 카드를 드래그하여 편제하세요.</span>

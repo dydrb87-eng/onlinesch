@@ -4795,22 +4795,48 @@ class TimetableApp {
                       </button>
                     </div>
 
-                    <div class="flex flex-wrap gap-1.5 mt-1 min-h-[30px] items-center">
-                      ${schedules.length > 0 ? schedules.map(sch => {
-                        const dayName = ExcelService.dayIdToName(sch.day);
-                        const periodObj = this.periods.find(p => p.id === sch.periodId || (!sch.periodId && p.period === sch.period));
-                        const periodName = periodObj ? periodObj.name : `${sch.period}교시`;
-                        const sym = ExcelService.getStatusSymbol(sch.status || 'confirmed');
-                        return `
-                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 shadow-2xs">
-                            <span>${sym}</span>
-                            <span>${dayName} ${periodName}</span>
-                            <button type="button" 
-                                    onclick="window.app.handleRemoveBucketSchedule(decodeURIComponent('${safeSub}'), '${sch.id || (sch.day + '_' + sch.periodId)}')"
-                                    class="text-indigo-400 hover:text-red-600 ml-1 text-sm font-bold" title="시간표에서 배치 해제">&times;</button>
-                          </span>
-                        `;
-                      }).join('') : `
+                    <div class="flex flex-col gap-1.5 mt-1 min-h-[30px]">
+                      ${schedules.length > 0 ? (() => {
+                        const dayOrder = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+                        const toMin = (t) => {
+                          if (!t || typeof t !== 'string') return null;
+                          const m = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+                          return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+                        };
+                        const sortedSchedules = [...schedules].sort((a, b) => {
+                          const dA = dayOrder.indexOf(a.day);
+                          const dB = dayOrder.indexOf(b.day);
+                          const dayDiff = (dA === -1 ? 99 : dA) - (dB === -1 ? 99 : dB);
+                          if (dayDiff !== 0) return dayDiff;
+
+                          const pA = this.periods.find(p => p.id === a.periodId || (!a.periodId && p.period === a.period));
+                          const pB = this.periods.find(p => p.id === b.periodId || (!b.periodId && p.period === b.period));
+                          const mA = toMin(a.startTime || pA?.startTime);
+                          const mB = toMin(b.startTime || pB?.startTime);
+                          if (mA !== null && mB !== null && mA !== mB) return mA - mB;
+                          return (Number(pA?.period ?? a.period ?? 999)) - (Number(pB?.period ?? b.period ?? 999));
+                        });
+                        return sortedSchedules.map(sch => {
+                          const dayName = ExcelService.dayIdToName(sch.day);
+                          const periodObj = this.periods.find(p => p.id === sch.periodId || (!sch.periodId && p.period === sch.period));
+                          const periodName = periodObj ? periodObj.name : `${sch.period}교시`;
+                          const startTime = sch.startTime || periodObj?.startTime || '';
+                          const endTime = sch.endTime || periodObj?.endTime || '';
+                          const timeRangeText = (startTime && endTime) ? `(${startTime}~${endTime})` : '';
+                          const sym = ExcelService.getStatusSymbol(sch.status || 'confirmed');
+                          return `
+                            <span class="inline-flex items-center justify-between gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 shadow-2xs w-fit">
+                              <span class="inline-flex items-center gap-1.5">
+                                <span>${sym}</span>
+                                <span>${dayName} ${periodName}${timeRangeText}</span>
+                              </span>
+                              <button type="button" 
+                                      onclick="window.app.handleRemoveBucketSchedule(decodeURIComponent('${safeSub}'), '${sch.id || (sch.day + '_' + sch.periodId)}')"
+                                      class="text-indigo-400 hover:text-red-600 ml-1 text-sm font-bold leading-none" title="시간표에서 배치 해제">&times;</button>
+                            </span>
+                          `;
+                        }).join('');
+                      })() : `
                         <span class="text-xs text-slate-400 italic">아직 시간표에 배치된 시간이 없습니다. 요일과 교시를 선택 후 추가하세요.</span>
                       `}
                     </div>

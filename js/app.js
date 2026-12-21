@@ -4493,7 +4493,7 @@ class TimetableApp {
 
           return `
             <div id="side-item-${safeSub}"
-                 class="side-subject-item group flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl border transition-all cursor-pointer shadow-2xs ${itemStyleClass}"
+                 class="side-subject-item group grid grid-cols-[minmax(0,1fr)_44px_66px] items-center gap-1 px-2 py-1.5 rounded-xl border transition-all cursor-pointer shadow-2xs ${itemStyleClass}"
                  draggable="false"
                  onclick="window.app.scrollToBucket(decodeURIComponent('${safeSub}'))"
                  ondragover="window.app.handleBucketDragOver(event)"
@@ -4506,27 +4506,36 @@ class TimetableApp {
                 <span class="text-xs font-bold whitespace-nowrap truncate ${(status === 'closed' || status === 'excluded') ? 'line-through text-slate-400' : 'text-slate-800 group-hover:text-indigo-900'}">
                   ${sub}
                 </span>
-              </div>
-
-              <div class="flex items-center gap-1 shrink-0">
                 <button type="button" 
                         onclick="event.stopPropagation(); window.app.handleRenameSubject(decodeURIComponent('${safeSub}'))" 
-                        class="p-0.5 rounded text-slate-300 hover:text-indigo-600 hover:bg-slate-100 transition" 
+                        class="p-0.5 rounded text-slate-300 hover:text-indigo-600 hover:bg-slate-100 transition shrink-0 opacity-60 group-hover:opacity-100" 
                         title="'${sub}' 과목명 수정">
                   <i data-lucide="edit-3" class="w-3 h-3"></i>
                 </button>
-                <span class="text-[10px] font-black px-1 py-0.5 rounded-full shadow-2xs ${
+              </div>
+
+              <div class="flex justify-center">
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full shadow-2xs whitespace-nowrap ${
                   (status === 'closed' || status === 'excluded') ? 'bg-slate-200 text-slate-500' : (status === 'adjust' ? 'bg-amber-100 text-amber-800' : (count > 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-400'))
                 }">
-                  (${count})
+                  ${count}명
                 </span>
+              </div>
+
+              <div class="flex justify-end">
                 ${actionButtons}
               </div>
             </div>
           `;
         };
 
-        let sideHtml = '';
+        let sideHtml = `
+          <div class="grid grid-cols-[minmax(0,1fr)_44px_66px] items-center gap-1 px-2 py-1 text-[10px] font-bold text-slate-600 bg-slate-100/95 border border-slate-200 rounded-lg sticky top-0 z-10">
+            <span>과목명</span>
+            <span class="text-center">인원</span>
+            <span class="text-center">상태</span>
+          </div>
+        `;
 
         // 1. 개설 섹션
         sideHtml += `

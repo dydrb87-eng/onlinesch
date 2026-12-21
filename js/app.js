@@ -4580,7 +4580,7 @@ class TimetableApp {
                 <span class="w-4 h-4 rounded-full shadow-2xs shrink-0" 
                       style="background-color: ${(status === 'closed' || status === 'excluded') ? '#94A3B8' : (status === 'adjust' ? '#F59E0B' : color.text)};"></span>
                 <span class="font-extrabold text-base ${(status === 'closed' || status === 'excluded') ? 'line-through text-slate-400' : 'text-slate-900'}">
-                  ${sub}
+                  ${sub} (${schedules.length}학점)
                 </span>
                 <button type="button" 
                         onclick="window.app.handleRenameSubject(decodeURIComponent('${safeSub}'))" 
@@ -4591,7 +4591,7 @@ class TimetableApp {
                 <span class="text-xs font-bold px-2.5 py-0.5 rounded-full shadow-2xs ${
                   (status === 'closed' || status === 'excluded') ? 'bg-slate-200 text-slate-600' : (status === 'adjust' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700')
                 }">
-                  ${studentIds.length}명 수강
+                  ${studentIds.length}명
                 </span>
                 ${headerActionsHtml}
               </div>

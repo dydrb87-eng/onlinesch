@@ -1935,8 +1935,8 @@ class TimetableApp {
 
     if (this.jsonUpdatedTime) {
       const formatted = this.formatJsonDateTime(this.jsonUpdatedTime);
-      el.textContent = `(데이터: ${formatted})`;
-      el.className = 'text-indigo-600 font-bold text-[11px] bg-indigo-50/90 px-2 py-0.5 rounded-md border border-indigo-200 shadow-2xs tracking-tight';
+      el.textContent = `(JSON: ${formatted})`;
+      el.className = 'text-indigo-600 font-bold text-[11px] font-mono bg-indigo-50/90 px-2 py-0.5 rounded-md border border-indigo-200 shadow-2xs tracking-tight';
       if (this.jsonFileName) {
         el.title = `최근 JSON 파일: ${this.jsonFileName} (${formatted})`;
       } else {

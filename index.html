@@ -582,25 +582,26 @@
         <!-- 상단 툴바 -->
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
           <div>
-            <div class="flex items-center gap-2">
-              <i data-lucide="folders" class="w-5 h-5 text-indigo-600"></i>
-              <h2 class="text-base font-bold text-slate-900">개설 과목 편제 및 시간 설정</h2>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <div class="flex items-center gap-2">
+                <i data-lucide="folders" class="w-5 h-5 text-indigo-600"></i>
+                <h2 class="text-base font-bold text-slate-900">개설 과목 편제 및 시간 설정</h2>
+              </div>
+              <button type="button" 
+                      onclick="window.app.openSubjectRosterModal()" 
+                      class="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg border border-blue-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                      title="1·2학기 과목별 수강자 명단 및 인원 확인 (화면 모달)">
+                <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>과목별 수강자 명단</span>
+              </button>
             </div>
             <p class="text-xs text-slate-500 mt-0.5">
               각 과목의 <strong>수강 학생 명단</strong>에서 학생을 직접 검색·입력하여 등록하세요.
             </p>
           </div>
 
-          <!-- 과목별 수강자 명단 버튼 그룹 및 새 과목 생성 폼 -->
+          <!-- 새 과목 생성 폼 -->
           <div class="flex items-center flex-wrap gap-2">
-            <button type="button" 
-                    onclick="window.app.openSubjectRosterModal()" 
-                    class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg border border-blue-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-                    title="1·2학기 과목별 수강자 명단 및 인원 확인 (화면 모달)">
-              <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-blue-600"></i>
-              <span>과목별 수강자 명단</span>
-            </button>
-
             <!-- 새 과목 추가 폼 -->
             <form id="form-create-subject-bucket" class="flex items-center gap-1.5">
               <input type="text" id="input-new-bucket-name" placeholder="새 과목명 입력 (예: 데이터 과학)" required class="px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 w-44 sm:w-52 font-medium">

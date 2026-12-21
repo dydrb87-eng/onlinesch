@@ -582,7 +582,7 @@ class TimetableApp {
         btn2.className = 'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition bg-slate-100 hover:bg-slate-200 text-slate-700';
       }
       if (hintText) {
-        hintText.innerHTML = '학생을 <strong>과목으로 드래그</strong>하여 편제하세요. 과목 내에서 <strong>시간을 추가</strong>하면 시간표에 자동 배치됩니다.';
+        hintText.innerHTML = '우측 <strong>수강 학생 명단</strong>에서 학생을 직접 검색·입력하여 편제하세요. 과목 내에서 <strong>시간을 추가</strong>하면 시간표에 자동 배치됩니다.';
       }
     } else {
       if (view1) view1.classList.add('hidden');
@@ -4002,23 +4002,17 @@ class TimetableApp {
       const enrolledCourses = this.getStudentEnrolledCourses(st.id);
 
       html += `
-        <div class="draggable-student-item p-2.5 rounded-lg border transition-all ${
+        <div class="p-2.5 rounded-lg border transition-all ${
           isSelected 
             ? 'bg-blue-50/80 border-blue-300 shadow-xs ring-1 ring-blue-400/40' 
             : 'bg-white border-slate-200 hover:border-blue-300'
-        } flex items-center justify-between gap-2"
-             draggable="true"
-             ondragstart="window.app.handleStudentDragStart(event, '${st.id}')"
-             ondragend="window.app.handleStudentDragEnd(event)">
+        } flex items-center justify-between gap-2">
           
           <div class="flex items-center gap-2 min-w-0">
             <!-- 체크박스 -->
             <input type="checkbox" value="${st.id}" ${isSelected ? 'checked' : ''}
                    onchange="window.app.toggleSelectStep1Student('${st.id}', this.checked)"
                    class="rounded text-blue-600 focus:ring-blue-500">
-            
-            <!-- 드래그 손잡이 아이콘 -->
-            <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
 
             <!-- 학번 & 성명 (클릭하여 학생 정보 수정) -->
             <div class="flex items-baseline gap-1.5 min-w-0 cursor-pointer group"
@@ -4073,29 +4067,6 @@ class TimetableApp {
     container.innerHTML = html;
     if (window.lucide) window.lucide.createIcons();
     this.updateStep1SelectionUI();
-  }
-
-  handleStudentDragStart(e, studentId) {
-    const isSelected = this.selectedStep1StudentIds.has(studentId);
-    const studentIds = isSelected 
-      ? Array.from(this.selectedStep1StudentIds) 
-      : [studentId];
-
-    this.dragData = {
-      type: 'student',
-      studentId: studentId,
-      studentIds: studentIds
-    };
-
-    e.dataTransfer.setData('text/plain', JSON.stringify(this.dragData));
-    e.dataTransfer.effectAllowed = 'copyMove';
-    e.currentTarget.classList.add('is-dragging');
-  }
-
-  handleStudentDragEnd(e) {
-    this.dragData = null;
-    e.currentTarget.classList.remove('is-dragging');
-    document.querySelectorAll('.bucket-drop-zone.drag-over').forEach(el => el.classList.remove('drag-over'));
   }
 
   toggleSelectStep1Student(studentId, isChecked) {
@@ -4494,11 +4465,7 @@ class TimetableApp {
           return `
             <div id="side-item-${safeSub}"
                  class="side-subject-item group grid grid-cols-[minmax(0,1fr)_44px_66px] items-center gap-1 px-2 py-1.5 rounded-xl border transition-all cursor-pointer shadow-2xs ${itemStyleClass}"
-                 draggable="false"
                  onclick="window.app.scrollToBucket(decodeURIComponent('${safeSub}'))"
-                 ondragover="window.app.handleBucketDragOver(event)"
-                 ondragleave="window.app.handleBucketDragLeave(event)"
-                 ondrop="window.app.handleBucketDrop(event, decodeURIComponent('${safeSub}'))"
                  title="클릭하여 해당 과목 버킷으로 이동">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs" 
@@ -4602,10 +4569,7 @@ class TimetableApp {
 
       return `
         <div id="bucket-card-${safeSub}"
-             class="subject-bucket-card rounded-2xl shadow-xs border p-5 mb-5 transition-all relative group ${cardBorderClass} ${isExcludedGroup ? 'bg-slate-50/80' : 'bg-white'}"
-             ondragover="window.app.handleBucketDragOver(event)"
-             ondragleave="window.app.handleBucketDragLeave(event)"
-             ondrop="window.app.handleBucketDrop(event, decodeURIComponent('${safeSub}'))">
+             class="subject-bucket-card rounded-2xl shadow-xs border p-5 mb-5 transition-all relative group ${cardBorderClass} ${isExcludedGroup ? 'bg-slate-50/80' : 'bg-white'}">
           
           <div class="flex flex-col gap-4">
             
@@ -4728,8 +4692,8 @@ class TimetableApp {
                     `;
                     }).join('') : `
                     <div class="text-xs text-slate-400 py-3 px-4 flex items-center justify-center w-full gap-2">
-                      <i data-lucide="arrow-left" class="w-4 h-4 text-indigo-400"></i>
-                      <span>좌측 <strong>과목 목록</strong>으로 학생 카드를 드래그하여 편제하세요.</span>
+                      <i data-lucide="user-plus" class="w-4 h-4 text-indigo-400"></i>
+                      <span>상단 <strong>수강생 추가</strong> 입력란에서 학생 이름을 검색하여 바로 등록하세요.</span>
                     </div>
                   `}
                 </div>
@@ -5483,57 +5447,6 @@ class TimetableApp {
       setTimeout(() => {
         card.classList.remove('ring-4', 'ring-indigo-500', 'ring-offset-2');
       }, 1600);
-    }
-  }
-
-  handleBucketDragOver(e) {
-    e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
-  }
-
-  handleBucketDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
-  }
-
-  handleBucketDrop(e, subjectName) {
-    e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
-
-    let data = this.dragData;
-    if (!data) {
-      try {
-        const raw = e.dataTransfer.getData('text/plain');
-        if (raw) data = JSON.parse(raw);
-      } catch (err) {}
-    }
-
-    if (!data || data.type !== 'student') return;
-
-    const studentIds = data.studentIds && data.studentIds.length > 0 ? data.studentIds : [data.studentId];
-    if (!studentIds || studentIds.length === 0) return;
-
-    if (!this.courseEnrollments[subjectName]) this.courseEnrollments[subjectName] = [];
-    let addedCount = 0;
-
-    studentIds.forEach(id => {
-      if (!this.courseEnrollments[subjectName].includes(id)) {
-        this.courseEnrollments[subjectName].push(id);
-        addedCount++;
-      }
-    });
-
-    if (addedCount > 0) {
-      this.pushUndoSnapshot(`학생 ${addedCount}명 '${subjectName}' 편제`);
-    }
-
-    this.rebuildStudentAssignments();
-    this.saveState();
-    this.render();
-
-    if (addedCount > 0) {
-      this.showToast(`${addedCount}명의 학생이 '${subjectName}' 과목에 편제되었습니다!`);
-    } else {
-      this.showToast(`이미 '${subjectName}' 과목에 편제된 학생입니다.`);
     }
   }
 

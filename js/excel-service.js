@@ -1072,6 +1072,48 @@ const ExcelService = {
       });
     });
 
+    // 5-3. [과목별 수강명단] & [수강인원 요약] 시트 추가 (가장 마지막 부분)
+    if (yearData && typeof yearData === 'object') {
+      const buildSemSubjectList = (semObj) => {
+        if (!semObj || typeof semObj !== 'object') return [];
+        const offered = semObj.offeredSubjects || [];
+        const enrollments = semObj.courseEnrollments || {};
+        const masters = semObj.masterStudents || [];
+        const statusMap = semObj.courseStatus || {};
+        const masterMap = new Map(masters.map(m => [m.id, m]));
+
+        const sortedSubs = [...new Set(offered)].sort((a, b) => a.localeCompare(b, 'ko'));
+        const result = [];
+        sortedSubs.forEach(sub => {
+          const rawStatus = statusMap[sub] || 'open';
+          const norm = this.normalizeStatus(rawStatus);
+          if (!includeCanceled && norm.label === '폐강') return;
+
+          const studentList = (enrollments[sub] || [])
+            .map(id => masterMap.get(id))
+            .filter(Boolean)
+            .sort((a, b) => {
+              const codeA = String(a.studentCode || this.getStudentCode(a) || '').trim();
+              const codeB = String(b.studentCode || this.getStudentCode(b) || '').trim();
+              const cmp = codeA.localeCompare(codeB, undefined, { numeric: true });
+              return cmp !== 0 ? cmp : String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+            });
+
+          result.push({
+            subject: sub,
+            status: rawStatus,
+            count: studentList.length,
+            students: studentList
+          });
+        });
+        return result;
+      };
+
+      const sem1Subjects = buildSemSubjectList(yearData['1']);
+      const sem2Subjects = buildSemSubjectList(yearData['2']);
+      this.appendSubjectRosterSheets(workbook, { academicYear, sem1Subjects, sem2Subjects, includeCanceled });
+    }
+
     const buffer = await workbook.xlsx.writeBuffer();
     // ★ 다운로드 시 파일명: {academicYear}학년도_강원온라인학교_학급별_시간표_{timestamp}.xlsx
     const outSchoolName = schoolName || '강원온라인학교';
@@ -2443,17 +2485,13 @@ const ExcelService = {
   },
 
   // -------------------------------------------------------------
-  // 9. 학기-과목별 수강자 명단 및 인원 엑셀 다운로드 (1학기 -> 2학기 연속 출력, 학년/반/번호 정렬)
+  // 9. 학기-과목별 수강자 명단 및 인원 시트 생성 헬퍼 & 엑셀 다운로드
   // -------------------------------------------------------------
-  async exportSubjectRosterExcel({ academicYear = '2026', schoolName = '강원온라인학교', sem1Subjects = [], sem2Subjects = [] }) {
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = `${schoolName} 시간표 시스템`;
-    const filePrefix = `${academicYear}학년도_${schoolName}_학기_과목별_수강자명단`;
-
+  appendSubjectRosterSheets(workbook, { academicYear = '2026', sem1Subjects = [], sem2Subjects = [], includeCanceled = true }) {
     // -----------------------------------------------------------
     // 시트 1: 과목별 상세 수강자 명단
     // -----------------------------------------------------------
-    const detailSheet = workbook.addWorksheet(`${academicYear}학년도_과목별수강명단`, { views: [{ showGridLines: true }] });
+    const detailSheet = workbook.addWorksheet(`${academicYear}학년도_과목별수강명단`, { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true }] });
     detailSheet.columns = [
       { header: '순번', key: 'index', width: 8 },
       { header: '학기', key: 'term', width: 10 },
@@ -2495,6 +2533,13 @@ const ExcelService = {
       }
     };
 
+    const getCourseLabel = (rawStatus) => {
+      const norm = this.normalizeStatus(rawStatus);
+      if (norm.label === '폐강') return '폐강';
+      if (norm.label === '조정') return '조정';
+      return '개설';
+    };
+
     const processSemesterData = (semester, subjectList) => {
       const termLabel = `${semester}학기`;
       const theme = semesterThemes[String(semester)] || semesterThemes['1'];
@@ -2504,7 +2549,8 @@ const ExcelService = {
         const count = subItem.count || (subItem.students ? subItem.students.length : 0);
         const countText = `${count}명`;
         const students = subItem.students || [];
-        const statusText = subItem.status === 'canceled' ? '폐강' : (subItem.status === 'adjusted' ? '조정' : '개설');
+        const statusText = getCourseLabel(subItem.status);
+        if (!includeCanceled && statusText === '폐강') return;
 
         if (students.length === 0) {
           // 수강생이 없는 과목도 명단에 1행으로 명시
@@ -2533,6 +2579,11 @@ const ExcelService = {
             }
             if (colNum === 3) {
               cell.font = { name: '맑은 고딕', bold: true, color: { argb: theme.subText }, size: 10 };
+            }
+            if (colNum === 11) {
+              if (statusText === '폐강') cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFDC2626' } };
+              else if (statusText === '조정') cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFD97706' } };
+              else cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FF059669' } };
             }
           });
           globalRowIdx++;
@@ -2586,8 +2637,10 @@ const ExcelService = {
             }
             // 상태 열 (col 11)
             if (colNum === 11) {
-              if (subItem.status === 'canceled') {
+              if (statusText === '폐강') {
                 cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFDC2626' } };
+              } else if (statusText === '조정') {
+                cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFD97706' } };
               } else {
                 cell.font = { name: '맑은 고딕', color: { argb: 'FF059669' } };
               }
@@ -2611,7 +2664,7 @@ const ExcelService = {
     // -----------------------------------------------------------
     // 시트 2: 과목별 수강인원 한눈에 보는 요약 통계
     // -----------------------------------------------------------
-    const summarySheet = workbook.addWorksheet(`${academicYear}학년도_수강인원요약`, { views: [{ showGridLines: true }] });
+    const summarySheet = workbook.addWorksheet(`${academicYear}학년도_수강인원요약`, { views: [{ state: 'normal', view: 'pageBreakPreview', showGridLines: true }] });
     summarySheet.columns = [
       { header: '순번', key: 'idx', width: 8 },
       { header: '과목명', key: 'subject', width: 28 },
@@ -2633,17 +2686,22 @@ const ExcelService = {
     // 1학기와 2학기 과목 통합 맵 구성
     const summaryMap = new Map();
     (sem1Subjects || []).forEach(s => {
+      const label = getCourseLabel(s.status);
+      if (!includeCanceled && label === '폐강') return;
       if (!summaryMap.has(s.subject)) {
-        summaryMap.set(s.subject, { subject: s.subject, sem1: s.count || 0, sem2: 0, status: s.status || 'confirmed' });
+        summaryMap.set(s.subject, { subject: s.subject, sem1: s.count || 0, sem2: 0, status: s.status || 'open' });
       } else {
         summaryMap.get(s.subject).sem1 = s.count || 0;
       }
     });
     (sem2Subjects || []).forEach(s => {
+      const label = getCourseLabel(s.status);
+      if (!includeCanceled && label === '폐강') return;
       if (!summaryMap.has(s.subject)) {
-        summaryMap.set(s.subject, { subject: s.subject, sem1: 0, sem2: s.count || 0, status: s.status || 'confirmed' });
+        summaryMap.set(s.subject, { subject: s.subject, sem1: 0, sem2: s.count || 0, status: s.status || 'open' });
       } else {
         summaryMap.get(s.subject).sem2 = s.count || 0;
+        summaryMap.get(s.subject).status = s.status || summaryMap.get(s.subject).status;
       }
     });
 
@@ -2655,7 +2713,7 @@ const ExcelService = {
       const sum = item.sem1 + item.sem2;
       totalSem1 += item.sem1;
       totalSem2 += item.sem2;
-      const statusLabel = item.status === 'canceled' ? '폐강' : '정상 개설';
+      const statusLabel = getCourseLabel(item.status);
 
       const row = summarySheet.addRow({
         idx: sIdx + 1,
@@ -2688,6 +2746,12 @@ const ExcelService = {
         if (colNum === 5) {
           cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FF0F172A' } };
         }
+        // 개설 상태 셀
+        if (colNum === 6) {
+          if (statusLabel === '폐강') cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFDC2626' } };
+          else if (statusLabel === '조정') cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FFD97706' } };
+          else cell.font = { name: '맑은 고딕', bold: true, color: { argb: 'FF059669' } };
+        }
       });
     });
 
@@ -2712,6 +2776,14 @@ const ExcelService = {
       from: { row: 1, column: 1 },
       to: { row: 1, column: 6 }
     };
+  },
+
+  async exportSubjectRosterExcel({ academicYear = '2026', schoolName = '강원온라인학교', sem1Subjects = [], sem2Subjects = [] }) {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = `${schoolName} 시간표 시스템`;
+    const filePrefix = `${academicYear}학년도_${schoolName}_학기_과목별_수강자명단`;
+
+    this.appendSubjectRosterSheets(workbook, { academicYear, sem1Subjects, sem2Subjects });
 
     const buffer = await workbook.xlsx.writeBuffer();
     this.saveFile(buffer, `${filePrefix}_${this.getTimestamp()}.xlsx`);

@@ -603,13 +603,6 @@
               <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-blue-600"></i>
               <span>과목별 수강자 명단</span>
             </button>
-            <button type="button" 
-                    onclick="window.app.exportSubjectRosterExcel()" 
-                    class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-lg border border-emerald-300 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-                    title="1·2학기 과목별 수강자 명단 엑셀 다운로드 (학년·반·번호 순 정렬)">
-              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
-              <span>과목별 명단 엑셀</span>
-            </button>
 
             <!-- 새 과목 추가 폼 -->
             <form id="form-create-subject-bucket" class="flex items-center gap-1.5">
@@ -1976,7 +1969,7 @@
   <!-- Scripts -->
   <script src="js/sample-data.js?v=20261103_01"></script>
   <script src="js/file-storage-service.js?v=20261103_01"></script>
-  <script src="js/excel-service.js?v=20261221_05"></script>
+  <script src="js/excel-service.js?v=20261221_06"></script>
   <script src="js/cloud-sync.js?v=20261103_01"></script>
   <script src="js/app.js?v=20261221_12"></script>
   <script>

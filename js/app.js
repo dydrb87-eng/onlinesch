@@ -111,6 +111,7 @@ class TimetableApp {
     this.bindEvents();
     this.render();
     this.updateSaveLocationUI();
+    this.fetchLatestGithubCommitTime();
   }
 
   // ==========================================
@@ -1897,13 +1898,43 @@ class TimetableApp {
     return `${yyyy}.${mm}.${dd} ${hh}:${min}:${ss}`;
   }
 
+  async fetchLatestGithubCommitTime() {
+    const textEl = document.getElementById('github-last-updated-text');
+    const badgeEl = document.getElementById('github-last-updated-badge');
+    if (!textEl) return;
+
+    try {
+      const res = await fetch('https://api.github.com/repos/dydrb87-eng/onlinesch/commits/main', {
+        headers: { Accept: 'application/vnd.github.v3+json' },
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const rawDate = data?.commit?.committer?.date || data?.commit?.author?.date;
+      if (!rawDate) return;
+
+      const formatted = this.formatJsonDateTime(rawDate);
+      if (formatted) {
+        textEl.textContent = `(GitHub ${formatted})`;
+        if (badgeEl) {
+          const msg = (data?.commit?.message || '').split('\n')[0];
+          badgeEl.title = msg
+            ? `GitHub 최종 업데이트: ${formatted} (${msg})`
+            : `GitHub 최종 업데이트: ${formatted}`;
+        }
+      }
+    } catch (err) {
+      // 오프라인 또는 API 제한 시 HTML 기본값 유지
+    }
+  }
+
   updateTitleJsonVersionUI() {
     const el = document.getElementById('title-json-timestamp');
     if (!el) return;
 
     if (this.jsonUpdatedTime) {
       const formatted = this.formatJsonDateTime(this.jsonUpdatedTime);
-      el.textContent = `(${formatted})`;
+      el.textContent = `(데이터: ${formatted})`;
       el.className = 'text-indigo-600 font-bold text-[11px] bg-indigo-50/90 px-2 py-0.5 rounded-md border border-indigo-200 shadow-2xs tracking-tight';
       if (this.jsonFileName) {
         el.title = `최근 JSON 파일: ${this.jsonFileName} (${formatted})`;

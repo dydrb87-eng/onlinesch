@@ -4719,7 +4719,7 @@ class TimetableApp {
                         <i data-lucide="clock" class="w-4 h-4 text-indigo-600"></i>
                         <span>과목 시간표 설정</span>
                       </span>
-                      <span class="text-xs text-indigo-700 font-bold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">${schedules.length}시간 편성</span>
+                      <span class="text-xs text-indigo-700 font-bold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">${schedules.length}학점</span>
                     </div>
 
                     <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">

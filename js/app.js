@@ -570,6 +570,7 @@ class TimetableApp {
     const btn2 = document.getElementById('tab-btn-step2');
     const view1 = document.getElementById('view-step1');
     const view2 = document.getElementById('view-step2');
+    const hintBadge = document.getElementById('workflow-hint-badge');
     const hintText = document.getElementById('workflow-hint-text');
 
     if (tabName === 'step1') {
@@ -581,9 +582,8 @@ class TimetableApp {
       if (btn2) {
         btn2.className = 'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition bg-slate-100 hover:bg-slate-200 text-slate-700';
       }
-      if (hintText) {
-        hintText.innerHTML = '우측 <strong>수강 학생 명단</strong>에서 학생을 직접 검색·입력하여 편제하세요. 과목 내에서 <strong>시간을 추가</strong>하면 시간표에 자동 배치됩니다.';
-      }
+      if (hintBadge) hintBadge.classList.add('hidden');
+      if (hintText) hintText.textContent = '';
     } else {
       if (view1) view1.classList.add('hidden');
       if (view2) view2.classList.remove('hidden');
@@ -593,6 +593,7 @@ class TimetableApp {
       if (btn2) {
         btn2.className = 'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition bg-blue-600 text-white shadow-xs';
       }
+      if (hintBadge) hintBadge.classList.remove('hidden');
       if (hintText) {
         hintText.innerHTML = '과목 카드를 시간표 셀로 <strong>드래그</strong>하여 배치하세요. (카드를 그냥 드래그: <strong>이동</strong> | Ctrl+드래그: <strong>복사</strong>)';
       }

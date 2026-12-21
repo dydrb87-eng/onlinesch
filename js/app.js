@@ -263,6 +263,11 @@ class TimetableApp {
     this.changeHistory = d.changeHistory || [];
     this.courseEnrollments = d.courseEnrollments || {};
     this.courseStatus = d.courseStatus || {};
+    Object.keys(this.courseStatus).forEach(sub => {
+      if (this.courseStatus[sub] === 'excluded') {
+        this.courseStatus[sub] = 'closed';
+      }
+    });
     this.excludedSchedulesBackup = d.excludedSchedulesBackup || {};
     this.offeredSubjects = d.offeredSubjects || [];
     this.sortOfferedSubjects();
@@ -748,74 +753,18 @@ class TimetableApp {
     this.saveActiveYearSemesterData();
     this.saveState();
     this.renderStep2Palette();
-    this.showToast('과목이 가나다순으로 정렬되었습니다. (제외 과목은 하단 배치)', true);
+    this.showToast('과목이 가나다순으로 정렬되었습니다. (폐강 과목은 하단 배치)', true);
   }
 
-  // 과목 제외 또는 폐강 상태 여부 확인 (하단 '제외/폐강 목록' 분류 대상)
+  // 과목 폐강 상태 여부 확인 (하단 '폐강 과목' 분류 대상, 기존 'excluded'도 폐강으로 취급)
   isSubjectExcluded(subjectName) {
-    if (!this.courseStatus) this.courseStatus = {};
-    const status = this.courseStatus[subjectName];
-    return status === 'excluded' || status === 'closed';
+    return this.getSubjectStatus(subjectName) === 'closed';
   }
 
-  // 과목 제외 처리 / 제외 해제 토글 (종합 시간표 실시간 연동)
+  // 과목 제외 처리 / 제외 해제 토글 (하위 호환: 폐강/개설 전환)
   toggleExcludeSubject(subjectName) {
-    if (!this.courseStatus) this.courseStatus = {};
-    const isExcluded = this.isSubjectExcluded(subjectName);
-
-    this.pushUndoSnapshot(`'${subjectName}' 과목 ${isExcluded ? '복구 (개설 전환)' : '제외 처리'}`);
-
-    if (isExcluded) {
-      this.courseStatus[subjectName] = 'open';
-      // 제외 해제 시 활성 과목 맨 뒤(제외·폐강 과목들 바로 위)로 재배치
-      const activeSubs = this.offeredSubjects.filter(s => s !== subjectName && !this.isSubjectExcluded(s));
-      const excludedSubs = this.offeredSubjects.filter(s => s !== subjectName && this.isSubjectExcluded(s));
-      this.offeredSubjects = [...activeSubs, subjectName, ...excludedSubs];
-
-      // 이전에 보관해 둔 시간표 배치가 있다면 복구
-      let restoredCount = 0;
-      if (this.excludedSchedulesBackup && this.excludedSchedulesBackup[subjectName] && this.excludedSchedulesBackup[subjectName].length > 0) {
-        this.courseSchedules[subjectName] = JSON.parse(JSON.stringify(this.excludedSchedulesBackup[subjectName]));
-        restoredCount = this.courseSchedules[subjectName].length;
-        delete this.excludedSchedulesBackup[subjectName];
-      }
-
-      if (restoredCount > 0) {
-        this.showToast(`'${subjectName}' 과목이 [개설] 상태로 복구되어 상단 과목 목록으로 이동했으며, 기존 시간표 배치(${restoredCount}시간)도 다시 복원되었습니다.`, true);
-      } else {
-        this.showToast(`'${subjectName}' 과목이 [개설] 상태로 복구되어 상단 과목 목록으로 이동했습니다.`, true);
-      }
-    } else {
-      this.courseStatus[subjectName] = 'excluded';
-      // 제외된 과목은 목록 가장 하단으로 이동
-      const others = this.offeredSubjects.filter(s => s !== subjectName);
-      this.offeredSubjects = [...others, subjectName];
-
-      // 오른쪽 종합 시간표에서 배치 즉시 제거 (기존 배치는 임시 백업하여 복구 시 복원 가능)
-      if (!this.excludedSchedulesBackup) this.excludedSchedulesBackup = {};
-      const currentScheds = this.courseSchedules[subjectName] || [];
-      const scheduledHours = currentScheds.length;
-      if (scheduledHours > 0) {
-        this.excludedSchedulesBackup[subjectName] = JSON.parse(JSON.stringify(currentScheds));
-      }
-      this.courseSchedules[subjectName] = [];
-
-      // 강조(하이라이트) 중이었다면 해제
-      if (this.highlightedSubject === subjectName) {
-        this.highlightedSubject = null;
-      }
-
-      if (scheduledHours > 0) {
-        this.showToast(`'${subjectName}' 과목이 제외 처리되어 종합 시간표(${scheduledHours}시간)에서 제거되고 하단 '제외/폐강 목록'으로 이동했습니다.`, true);
-      } else {
-        this.showToast(`'${subjectName}' 과목이 제외 처리되어 하단 '제외/폐강 목록'으로 이동했습니다.`, true);
-      }
-    }
-
-    this.rebuildStudentAssignments();
-    this.saveActiveYearSemesterData();
-    this.saveState();
-    this.render();
+    const isClosed = this.isSubjectExcluded(subjectName);
+    this.setSubjectStatus(subjectName, isClosed ? 'open' : 'closed');
   }
 
   comparePeriods(a, b) {
@@ -920,7 +869,7 @@ class TimetableApp {
       document.body.classList.remove('is-copy-mode');
     });
 
-    // 저장 위치 드롭다운 외부 클릭 시 닫기
+    // 저장 위치 드롭다운 및 과목 상태 드롭다운 외부 클릭 시 닫기
     document.addEventListener('click', (e) => {
       const dd = document.getElementById('save-location-dropdown');
       const toggleBtn = document.getElementById('btn-save-location-menu') || document.getElementById('btn-save-location-toggle');
@@ -928,6 +877,9 @@ class TimetableApp {
         if (!dd.contains(e.target) && !toggleBtn?.contains(e.target)) {
           dd.classList.add('hidden');
         }
+      }
+      if (!e.target.closest('.subject-status-dropdown-wrap')) {
+        this.closeAllSubjectStatusMenus();
       }
     });
 
@@ -4260,7 +4212,100 @@ class TimetableApp {
   // ==========================================
   getSubjectStatus(subjectName) {
     if (!this.courseStatus) this.courseStatus = {};
-    return this.courseStatus[subjectName] || 'open';
+    const raw = this.courseStatus[subjectName] || 'open';
+    return raw === 'excluded' ? 'closed' : raw;
+  }
+
+  renderSubjectStatusDropdown(sub, size = 'sm') {
+    const safeSub = encodeURIComponent(sub);
+    const status = this.getSubjectStatus(sub);
+
+    const statusMeta = {
+      open: {
+        symbol: '🟢',
+        label: '개설',
+        btnClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
+      },
+      adjust: {
+        symbol: '🟡',
+        label: '조정',
+        btnClass: 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
+      },
+      closed: {
+        symbol: '🔴',
+        label: '폐강',
+        btnClass: 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200'
+      }
+    };
+    const meta = statusMeta[status] || statusMeta.open;
+    const sizeClass = size === 'xs'
+      ? 'px-1.5 py-0.5 text-[10px] rounded gap-0.5'
+      : 'px-2.5 py-1 text-xs rounded-lg gap-1';
+
+    const options = [
+      { value: 'open', symbol: '🟢', label: '개설', activeBg: 'bg-emerald-50 text-emerald-900' },
+      { value: 'adjust', symbol: '🟡', label: '조정', activeBg: 'bg-amber-50 text-amber-900' },
+      { value: 'closed', symbol: '🔴', label: '폐강', activeBg: 'bg-rose-50 text-rose-900' }
+    ];
+
+    return `
+      <div class="subject-status-dropdown-wrap relative inline-block text-left" onclick="event.stopPropagation()">
+        <button type="button"
+                onclick="event.stopPropagation(); window.app.toggleSubjectStatusMenu(event)"
+                class="font-black border transition-all shadow-2xs inline-flex items-center cursor-pointer ${sizeClass} ${meta.btnClass}"
+                title="클릭하여 과목 상태(개설 / 조정 / 폐강) 선택">
+          <span>${meta.symbol}</span>
+          <span>${meta.label}</span>
+          <span class="text-[9px] opacity-70 ml-0.5">▾</span>
+        </button>
+        <div class="subject-status-menu hidden absolute right-0 top-full mt-1 w-28 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-50">
+          ${options.map(opt => {
+            const isCurrent = status === opt.value;
+            return `
+              <button type="button"
+                      onclick="event.stopPropagation(); window.app.selectSubjectStatus(decodeURIComponent('${safeSub}'), '${opt.value}')"
+                      class="w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                        isCurrent ? `${opt.activeBg} font-extrabold` : 'text-slate-700 hover:bg-slate-100 font-semibold'
+                      }">
+                <span class="inline-flex items-center gap-1.5">
+                  <span>${opt.symbol}</span>
+                  <span>${opt.label}</span>
+                </span>
+                ${isCurrent ? '<span class="text-[10px]">✓</span>' : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  closeAllSubjectStatusMenus() {
+    document.querySelectorAll('.subject-status-menu').forEach(menu => {
+      menu.classList.add('hidden');
+    });
+    document.querySelectorAll('.status-menu-open-card').forEach(card => {
+      card.classList.remove('status-menu-open-card', 'z-30');
+    });
+  }
+
+  toggleSubjectStatusMenu(event) {
+    const wrap = event.currentTarget?.closest('.subject-status-dropdown-wrap');
+    const menu = wrap?.querySelector('.subject-status-menu');
+    if (!menu) return;
+    const willOpen = menu.classList.contains('hidden');
+    this.closeAllSubjectStatusMenus();
+    if (willOpen) {
+      menu.classList.remove('hidden');
+      const card = wrap.closest('.draggable-palette-subject, .subject-bucket-card, .side-subject-item');
+      if (card) card.classList.add('status-menu-open-card', 'z-30');
+    }
+  }
+
+  selectSubjectStatus(subjectName, status) {
+    this.closeAllSubjectStatusMenus();
+    if (this.getSubjectStatus(subjectName) === status) return;
+    this.setSubjectStatus(subjectName, status);
   }
 
   cycleSubjectStatus(subjectName) {
@@ -4276,12 +4321,13 @@ class TimetableApp {
 
   setSubjectStatus(subjectName, status) {
     if (!this.courseStatus) this.courseStatus = {};
-    const prev = this.courseStatus[subjectName] || 'open';
-    this.pushUndoSnapshot(`'${subjectName}' 과목 상태 변경 (${prev} ➔ ${status})`);
-    this.courseStatus[subjectName] = status;
+    const normalizedStatus = status === 'excluded' ? 'closed' : status;
+    const prev = this.getSubjectStatus(subjectName);
+    this.pushUndoSnapshot(`'${subjectName}' 과목 상태 변경 (${prev} ➔ ${normalizedStatus})`);
+    this.courseStatus[subjectName] = normalizedStatus;
 
-    if (status === 'closed') {
-      // 폐강 시: 목록 가장 하단(제외/폐강 목록)으로 이동
+    if (normalizedStatus === 'closed') {
+      // 폐강 시: 목록 가장 하단(폐강 목록)으로 이동
       const others = this.offeredSubjects.filter(s => s !== subjectName);
       this.offeredSubjects = [...others, subjectName];
 
@@ -4297,7 +4343,7 @@ class TimetableApp {
         this.highlightedSubject = null;
       }
     } else {
-      // 개설 또는 조정 시: 하단 제외/폐강 목록에서 상단 활성 목록으로 복귀
+      // 개설 또는 조정 시: 하단 폐강 목록에서 상단 활성 목록으로 복귀
       const activeSubs = this.offeredSubjects.filter(s => s !== subjectName && !this.isSubjectExcluded(s));
       const excludedSubs = this.offeredSubjects.filter(s => s !== subjectName && this.isSubjectExcluded(s));
       this.offeredSubjects = [...activeSubs, subjectName, ...excludedSubs];
@@ -4310,7 +4356,7 @@ class TimetableApp {
 
       // 시간표 슬롯 상태 동기화
       if (this.courseSchedules && this.courseSchedules[subjectName]) {
-        const targetScheduleStatus = status === 'adjust' ? 'adjust' : 'confirmed';
+        const targetScheduleStatus = normalizedStatus === 'adjust' ? 'adjust' : 'confirmed';
         this.courseSchedules[subjectName].forEach(sch => {
           sch.status = targetScheduleStatus;
         });
@@ -4322,10 +4368,10 @@ class TimetableApp {
     this.saveState();
     this.render();
     const labels = { open: '개설', adjust: '조정', closed: '폐강' };
-    if (status === 'closed') {
-      this.showToast(`'${subjectName}' 과목이 [폐강] 처리되어 하단 '제외/폐강 목록'으로 이동했습니다.`, true);
+    if (normalizedStatus === 'closed') {
+      this.showToast(`'${subjectName}' 과목이 [폐강] 처리되어 하단 '폐강 과목 목록'으로 이동했습니다.`, true);
     } else {
-      this.showToast(`'${subjectName}' 과목이 [${labels[status] || status}] 상태로 설정되어 상단 과목 목록으로 이동했습니다.`, true);
+      this.showToast(`'${subjectName}' 과목이 [${labels[normalizedStatus] || normalizedStatus}] 상태로 설정되어 상단 과목 목록으로 이동했습니다.`, true);
     }
   }
 
@@ -4372,10 +4418,10 @@ class TimetableApp {
 
         <button type="button" 
                 onclick="window.app.scrollToBucketSection('bucket-section-excluded')" 
-                class="px-2 py-0.5 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition shadow-2xs cursor-pointer flex items-center gap-1"
-                title="제외/폐강 과목으로 이동">
-          <span>🚫 제외/폐강</span>
-          <span class="text-[9px] px-1 py-0.1 rounded-full bg-slate-200 text-slate-800 font-extrabold">${excludedSubs.length}</span>
+                class="px-2 py-0.5 text-[11px] font-bold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 transition shadow-2xs cursor-pointer flex items-center gap-1"
+                title="폐강 과목으로 이동">
+          <span>🔴 폐강</span>
+          <span class="text-[9px] px-1 py-0.1 rounded-full bg-rose-200 text-rose-900 font-extrabold">${excludedSubs.length}</span>
         </button>
       `;
     }
@@ -4399,25 +4445,11 @@ class TimetableApp {
           const status = this.getSubjectStatus(sub);
           const isSelected = this.activeSelectedSubject === sub;
 
-          let statusBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400';
-          let statusSymbol = '🟢';
-          let statusLabel = '개설';
           let itemStyleClass = 'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40';
 
           if (status === 'adjust') {
-            statusBadgeClass = 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100 hover:border-amber-400';
-            statusSymbol = '🟡';
-            statusLabel = '조정';
             itemStyleClass = 'border-amber-200 bg-amber-50/30 hover:border-amber-400 hover:bg-amber-50/60';
           } else if (status === 'closed') {
-            statusBadgeClass = 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 hover:border-rose-400';
-            statusSymbol = '🔴';
-            statusLabel = '폐강';
-            itemStyleClass = 'border-slate-300 bg-slate-100/90 text-slate-400';
-          } else if (status === 'excluded') {
-            statusBadgeClass = 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200';
-            statusSymbol = '🚫';
-            statusLabel = '제외';
             itemStyleClass = 'border-slate-300 bg-slate-100/90 text-slate-400';
           }
 
@@ -4425,37 +4457,7 @@ class TimetableApp {
             itemStyleClass += ' ring-2 ring-indigo-300 border-indigo-500';
           }
 
-          let actionButtons = '';
-          if (isExcludedGroup) {
-            actionButtons = `
-              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded shadow-2xs ${status === 'closed' ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-slate-200 text-slate-700 border border-slate-300'}">
-                ${status === 'closed' ? '폐강' : '제외'}
-              </span>
-              <button type="button" 
-                      onclick="event.stopPropagation(); ${status === 'closed' ? `window.app.setSubjectStatus(decodeURIComponent('${safeSub}'), 'open')` : `window.app.toggleExcludeSubject(decodeURIComponent('${safeSub}'))`}"
-                      class="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs flex items-center gap-0.5 cursor-pointer"
-                      title="이 과목을 복구하여 개설 상태로 활성화">
-                <i data-lucide="rotate-ccw" class="w-2.5 h-2.5"></i>
-                <span>복구</span>
-              </button>
-            `;
-          } else {
-            actionButtons = `
-              <button type="button" 
-                      onclick="event.stopPropagation(); window.app.cycleSubjectStatus(decodeURIComponent('${safeSub}'))"
-                      class="px-1.5 py-0.5 text-[10px] font-black rounded border transition-all shadow-2xs flex items-center gap-0.5 cursor-pointer ${statusBadgeClass}"
-                      title="클릭하여 상태 전환 (🟢 개설 ➔ 🟡 조정 ➔ 🔴 폐강)">
-                <span class="text-[9px]">${statusSymbol}</span>
-                <span>${statusLabel}</span>
-              </button>
-              <button type="button" 
-                      onclick="event.stopPropagation(); window.app.toggleExcludeSubject(decodeURIComponent('${safeSub}'))"
-                      class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" 
-                      title="이 과목을 제외 처리하여 하단 목록으로 이동">
-                <i data-lucide="ban" class="w-3 h-3"></i>
-              </button>
-            `;
-          }
+          const actionButtons = this.renderSubjectStatusDropdown(sub, 'xs');
 
           return `
             <div id="side-item-${safeSub}"
@@ -4524,19 +4526,19 @@ class TimetableApp {
           sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">조정 과목 없음</div>`;
         }
 
-        // 3. 제외/폐강 섹션
+        // 3. 폐강 섹션
         sideHtml += `
-          <div id="side-bucket-section-excluded" class="pt-2.5 pb-1 px-1 border-t border-dashed border-slate-300 mt-2 flex items-center justify-between text-[11px] font-bold text-slate-600">
+          <div id="side-bucket-section-excluded" class="pt-2.5 pb-1 px-1 border-t border-dashed border-slate-300 mt-2 flex items-center justify-between text-[11px] font-bold text-rose-700">
             <span class="flex items-center gap-1">
-              <i data-lucide="ban" class="w-3 h-3 text-rose-500"></i>
-              <span>제외 / 폐강 과목 (${excludedSubs.length})</span>
+              <span>🔴</span>
+              <span>폐강 과목 (${excludedSubs.length})</span>
             </span>
           </div>
         `;
         if (excludedSubs.length > 0) {
           sideHtml += excludedSubs.map(s => renderSideItem(s, true)).join('');
         } else {
-          sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">제외/폐강 과목 없음</div>`;
+          sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">폐강 과목 없음</div>`;
         }
 
         sideListContainer.innerHTML = sideHtml;
@@ -4571,64 +4573,14 @@ class TimetableApp {
       const schedules = this.courseSchedules[sub] || [];
       const status = this.getSubjectStatus(sub);
 
-      let statusBadgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200';
-      let statusSymbol = '🟢';
-      let statusLabel = '개설';
       let cardBorderClass = 'subject-status-open';
-
       if (status === 'adjust') {
-        statusBadgeClass = 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200';
-        statusSymbol = '🟡';
-        statusLabel = '조정';
         cardBorderClass = 'subject-status-adjust';
       } else if (status === 'closed') {
-        statusBadgeClass = 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200';
-        statusSymbol = '🔴';
-        statusLabel = '폐강';
         cardBorderClass = 'subject-status-closed';
-      } else if (status === 'excluded') {
-        statusBadgeClass = 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200';
-        statusSymbol = '🚫';
-        statusLabel = '제외';
-        cardBorderClass = 'subject-status-excluded';
       }
 
-      let headerActionsHtml = '';
-      if (isExcludedGroup) {
-        headerActionsHtml = `
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold px-2 py-0.5 rounded-lg ${status === 'closed' ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-slate-200 text-slate-700 border border-slate-300'}">
-              ${status === 'closed' ? '🔴 폐강됨' : '🚫 제외됨'}
-            </span>
-            <button type="button" 
-                    onclick="event.stopPropagation(); ${status === 'closed' ? `window.app.setSubjectStatus(decodeURIComponent('${safeSub}'), 'open')` : `window.app.toggleExcludeSubject(decodeURIComponent('${safeSub}'))`}" 
-                    class="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs flex items-center gap-1 cursor-pointer"
-                    title="이 과목을 복구하여 개설 상태로 활성화">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span>복구 (개설)</span>
-            </button>
-          </div>
-        `;
-      } else {
-        headerActionsHtml = `
-          <div class="flex items-center gap-1.5">
-            <button type="button" 
-                    onclick="event.stopPropagation(); window.app.cycleSubjectStatus(decodeURIComponent('${safeSub}'))" 
-                    class="px-2.5 py-1 text-xs font-black rounded-lg border transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer ${statusBadgeClass}" 
-                    title="클릭하여 상태 전환 (🟢 개설 ➔ 🟡 조정 ➔ 🔴 폐강)">
-              <span>${statusSymbol}</span>
-              <span>${statusLabel}</span>
-            </button>
-            <button type="button" 
-                    onclick="event.stopPropagation(); window.app.toggleExcludeSubject(decodeURIComponent('${safeSub}'))" 
-                    class="px-2 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition shadow-2xs flex items-center gap-1 cursor-pointer"
-                    title="이 과목을 제외 처리하여 하단 '제외/폐강 목록'으로 이동">
-              <i data-lucide="ban" class="w-3.5 h-3.5"></i>
-              <span>제외</span>
-            </button>
-          </div>
-        `;
-      }
+      const headerActionsHtml = this.renderSubjectStatusDropdown(sub, 'sm');
 
       return `
         <div id="bucket-card-${safeSub}"
@@ -4869,20 +4821,18 @@ class TimetableApp {
       bodyHtml += `<div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl bg-white mb-6 text-xs">조정 상태인 과목이 없습니다.</div>`;
     }
 
-    // 3. 제외 / 폐강 과목 섹션 헤더 & 버킷
+    // 3. 폐강 과목 섹션 헤더 & 버킷
     bodyHtml += `
       <div id="bucket-section-excluded" class="mt-8 mb-4 p-3.5 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-between text-slate-700 shadow-2xs">
         <div class="flex items-center gap-2.5">
-          <span class="p-2 rounded-xl bg-rose-100 text-rose-700 font-bold shrink-0">
-            <i data-lucide="ban" class="w-4 h-4"></i>
-          </span>
+          <span class="p-2 rounded-xl bg-rose-100 text-rose-700 font-bold shrink-0">🔴</span>
           <div>
             <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
-              <span>🚫 제외 및 폐강 과목 목록</span>
-              <span class="px-2 py-0.5 text-xs rounded-full bg-slate-200 text-slate-700 font-bold">${excludedSubs.length}개</span>
+              <span>폐강 과목 목록</span>
+              <span class="px-2 py-0.5 text-xs rounded-full bg-rose-100 text-rose-800 font-bold">${excludedSubs.length}개</span>
             </div>
             <div class="text-xs text-slate-500 mt-0.5">
-              이 목록의 과목은 종합 시간표 편성에서 제외됩니다. '복구' 버튼을 누르면 즉시 개설 목록으로 복귀합니다.
+              이 목록의 과목은 종합 시간표 편성에서 제외됩니다. 상태를 '개설' 또는 '조정'으로 변경하면 즉시 복귀합니다.
             </div>
           </div>
         </div>
@@ -4891,7 +4841,7 @@ class TimetableApp {
     if (excludedSubs.length > 0) {
       bodyHtml += excludedSubs.map(s => renderBucketCard(s, true)).join('');
     } else {
-      bodyHtml += `<div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl bg-white mb-6 text-xs">제외 또는 폐강된 과목이 없습니다.</div>`;
+      bodyHtml += `<div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl bg-white mb-6 text-xs">폐강된 과목이 없습니다.</div>`;
     }
 
     container.innerHTML = bodyHtml;
@@ -5760,10 +5710,10 @@ class TimetableApp {
 
         <button type="button" 
                 onclick="window.app.scrollToPaletteSection('palette-section-excluded')" 
-                class="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition shadow-2xs cursor-pointer flex items-center gap-1"
-                title="제외/폐강 과목 목록으로 스크롤 이동">
-          <span>🚫 제외/폐강과목</span>
-          <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-800 font-extrabold">${excludedSubs.length}</span>
+                class="px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 transition shadow-2xs cursor-pointer flex items-center gap-1"
+                title="폐강 과목 목록으로 스크롤 이동">
+          <span>🔴 폐강과목</span>
+          <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-200 text-rose-900 font-extrabold">${excludedSubs.length}</span>
         </button>
       `;
     }
@@ -5816,12 +5766,12 @@ class TimetableApp {
       html += `<div class="py-3 text-center text-slate-400 text-xs italic bg-white/50 rounded-lg border border-dashed border-slate-200">조정 상태인 과목이 없습니다.</div>`;
     }
 
-    // 3. 제외 / 폐강 과목 섹션
+    // 3. 폐강 과목 섹션
     html += `
       <div id="palette-section-excluded" class="flex items-center justify-between text-xs font-extrabold text-slate-700 bg-slate-100/90 px-3 py-1.5 rounded-xl border border-slate-300 shadow-2xs select-none sticky top-0 z-10 backdrop-blur-xs mt-4">
         <div class="flex items-center gap-1.5">
-          <i data-lucide="ban" class="w-3.5 h-3.5 text-rose-500"></i>
-          <span>제외 / 폐강 과목 (${excludedSubs.length}개)</span>
+          <span>🔴</span>
+          <span>폐강 과목 (${excludedSubs.length}개)</span>
         </div>
         <span class="text-[10px] text-slate-400 font-normal">시간표 편성 제외</span>
       </div>
@@ -5831,14 +5781,14 @@ class TimetableApp {
         html += this.renderPaletteSubjectCard(sub, true);
       });
     } else {
-      html += `<div class="py-3 text-center text-slate-400 text-xs italic bg-white/50 rounded-lg border border-dashed border-slate-200">제외 또는 폐강된 과목이 없습니다.</div>`;
+      html += `<div class="py-3 text-center text-slate-400 text-xs italic bg-white/50 rounded-lg border border-dashed border-slate-200">폐강된 과목이 없습니다.</div>`;
     }
 
     container.innerHTML = html;
     if (window.lucide) window.lucide.createIcons();
   }
 
-    // 개별 과목 팔레트 카드 HTML 렌더러 (개설: 굵은 초록 테두리, 조정: 노란 테두리, 폐강: 빨간 테두리, 하단 제외/폐강 목록 일원화)
+    // 개별 과목 팔레트 카드 HTML 렌더러 (개설: 굵은 초록 테두리, 조정: 노란 테두리, 폐강: 빨간 테두리, 하단 폐강 목록 일원화)
   renderPaletteSubjectCard(sub, isExcluded) {
     const color = this.getSubjectColor(sub);
     const studentIds = this.courseEnrollments[sub] || [];
@@ -5848,54 +5798,23 @@ class TimetableApp {
     const isSelected = this.highlightedSubject === sub;
     const isDimmed = Boolean(this.highlightedSubject && !isSelected);
 
-    // 상태별 테두리 및 배지 클래스
+    // 상태별 테두리 클래스
     let statusClass = 'subject-status-open';
-    let statusBadgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-400 hover:bg-emerald-100';
-    let statusSymbol = '🟢';
-    let statusLabel = '개설';
-
-    if (status === 'closed') {
+    if (status === 'closed' || isExcluded) {
       statusClass = 'subject-status-closed';
-      statusBadgeClass = 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100';
-      statusSymbol = '✖️';
-      statusLabel = '폐강';
-    } else if (status === 'excluded' || isExcluded) {
-      statusClass = 'subject-status-excluded';
-      statusBadgeClass = 'bg-slate-100 text-slate-700 border-slate-300';
-      statusSymbol = '🚫';
-      statusLabel = '제외';
     } else if (status === 'adjust') {
       statusClass = 'subject-status-adjust';
-      statusBadgeClass = 'bg-amber-50 text-amber-800 border-amber-400 hover:bg-amber-100';
-      statusSymbol = '▲';
-      statusLabel = '조정';
     }
 
-    // 1. 상태 순환 및 복구 버튼 HTML
-    let actionButtonsHtml = '';
-    if (isExcluded) {
-      // 하단 제외/폐강 목록에 있는 경우: 상태에 따른 복구/개설 버튼
-      if (status === 'closed') {
-        actionButtonsHtml = '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 shrink-0">✖️ 폐강됨</span><button type="button" onclick="event.stopPropagation(); window.app.setSubjectStatus(decodeURIComponent(\'' + safeSub + '\'), \'open\')" class="px-2 py-0.5 text-[10px] font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs cursor-pointer flex items-center gap-1 shrink-0" title="폐강을 취소하고 [개설] 상태로 상단 과목 목록에 복구"><i data-lucide="rotate-ccw" class="w-3 h-3"></i><span>개설(복구)</span></button>';
-      } else {
-        actionButtonsHtml = '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 border border-slate-300 shrink-0">🚫 제외됨</span><button type="button" onclick="event.stopPropagation(); window.app.toggleExcludeSubject(decodeURIComponent(\'' + safeSub + '\'))" class="px-2 py-0.5 text-[10px] font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs cursor-pointer flex items-center gap-1 shrink-0" title="제외 처리를 해제하고 상단 과목 목록으로 복구"><i data-lucide="rotate-ccw" class="w-3 h-3"></i><span>복구</span></button>';
-      }
-    } else {
-      // 상단 활성 목록에 있는 경우: 상태 순환 버튼(개설/조정/폐강) + 제외 버튼
-      actionButtonsHtml = '<button type="button" onclick="event.stopPropagation(); window.app.cycleSubjectStatus(decodeURIComponent(\'' + safeSub + '\'))" class="px-1.5 py-0.5 text-[10px] font-black rounded-lg border transition-all shadow-2xs flex items-center gap-0.5 cursor-pointer ' + statusBadgeClass + '" title="과목 상태 순환: 클릭할 때마다 [개설 ➔ 조정 ➔ 폐강]으로 변경됩니다"><span>' + statusSymbol + '</span><span>' + statusLabel + '</span></button><button type="button" onclick="event.stopPropagation(); window.app.toggleExcludeSubject(decodeURIComponent(\'' + safeSub + '\'))" class="px-1.5 py-0.5 text-[10px] font-semibold rounded-lg bg-white/90 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition shadow-2xs cursor-pointer flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100" title="이 과목을 제외 처리하여 하단 제외/폐강 목록으로 이동"><i data-lucide="ban" class="w-3 h-3"></i><span>제외</span></button>';
-    }
+    // 1. 상태 드롭다운 HTML (개설 / 조정 / 폐강)
+    const actionButtonsHtml = this.renderSubjectStatusDropdown(sub, 'xs');
 
     // 2. 하단 스케줄 정보 요약 텍스트
     let scheduleSummaryHtml = '';
     let footerHintHtml = '';
-    if (isExcluded) {
-      if (status === 'closed') {
-        scheduleSummaryHtml = '<span class="text-rose-600 font-semibold text-[10px]">✖️ 폐강 과목</span>';
-        footerHintHtml = '<span class="text-rose-500 font-normal">[개설] 시 시간표 재배치 가능</span>';
-      } else {
-        scheduleSummaryHtml = '<span class="text-slate-500 font-medium text-[10px]">🚫 제외 과목</span>';
-        footerHintHtml = '<span class="text-slate-400 font-normal">[복구] 시 시간표 재배치 가능</span>';
-      }
+    if (isExcluded || status === 'closed') {
+      scheduleSummaryHtml = '<span class="text-rose-600 font-semibold text-[10px]">🔴 폐강 과목</span>';
+      footerHintHtml = '<span class="text-rose-500 font-normal">[개설] 선택 시 시간표 재배치 가능</span>';
     } else {
       if (schedules.length > 0) {
         scheduleSummaryHtml = '<strong class="text-indigo-700 font-bold">' + schedules.length + '시간</strong> 배치됨';

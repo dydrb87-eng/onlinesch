@@ -761,14 +761,14 @@ const ExcelService = {
   },
 
   // 5. 결괏값 형태 1: 학급 시간표 형태 (파스텔톤 디자인 멀티시트 엑셀)
-  async exportTimetableExcel(periods, days, students, subjectColorMap, academicYear = '2026', semester = '1', schoolName = '강원온라인학교', courseEnrollments = null, masterStudents = null, courseStatus = null, yearData = null, noticeText = '') {
+  async exportTimetableExcel(periods, days, students, subjectColorMap, academicYear = '2026', semester = '1', schoolName = '강원온라인학교', courseEnrollments = null, masterStudents = null, courseStatus = null, yearData = null, noticeText = '', foldedPeriodRange = null) {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = `${schoolName} 시간표 시스템`;
 
     // 5-0. [1,2학기 통합시간표] 시트 생성 (엑셀의 가장 첫 번째 탭 위치)
     if (yearData && typeof yearData === 'object') {
       const unifiedSheet = workbook.addWorksheet('1,2학기 통합시간표', { views: [{ showGridLines: true, zoomScale: 40 }] });
-      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap);
+      this.buildUnifiedSemesterTimetableSheet(unifiedSheet, periods, academicYear, schoolName, yearData, noticeText, subjectColorMap, null, foldedPeriodRange);
     }
 
     // 5-1. 학년-반별 개별 시트 자동 생성
@@ -816,7 +816,8 @@ const ExcelService = {
         yearData,
         noticeText,
         subjectColorMap,
-        { grade, classNum }
+        { grade, classNum },
+        foldedPeriodRange
       );
     }
 
@@ -1082,7 +1083,7 @@ const ExcelService = {
   // - [폐강 과목] 과목명 취소선(strike: true) 적용, 과목 및 학생 셀 배경 연회색(#E2E8F0) 처리
   // - [인쇄 설정] 가로 B4 1장에 꽉 차게 인쇄 (fitToWidth: 1, fitToHeight: 1, simplex)
   // =========================================================================
-  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null) {
+  buildUnifiedSemesterTimetableSheet(sheet, periods, academicYear, schoolName, yearData, noticeText = '', subjectColorMap = {}, classFilter = null, foldedPeriodRange = null) {
     const sem1Data = (yearData && yearData['1']) || {};
     const sem2Data = (yearData && yearData['2']) || {};
 
@@ -1474,7 +1475,27 @@ const ExcelService = {
     const periodStartRows = new Set();
     const periodEndRows = new Set();
 
-    (periods || []).forEach(period => {
+    const isPeriodHiddenByFold = (p, idx) => {
+      if (!foldedPeriodRange || !foldedPeriodRange.collapsed || foldedPeriodRange.from == null || foldedPeriodRange.to == null) {
+        return false;
+      }
+      const minP = Math.min(Number(foldedPeriodRange.from), Number(foldedPeriodRange.to));
+      const maxP = Math.max(Number(foldedPeriodRange.from), Number(foldedPeriodRange.to));
+      if (!p.isBreak && p.period != null) {
+        return Number(p.period) >= minP && Number(p.period) <= maxP;
+      }
+      if (p.isBreak) {
+        const prevReg = (periods || []).slice(0, idx).reverse().find(x => !x.isBreak && x.period != null);
+        const nextReg = (periods || []).slice(idx + 1).find(x => !x.isBreak && x.period != null);
+        if (prevReg && nextReg && Number(prevReg.period) >= minP && Number(nextReg.period) <= maxP) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    (periods || []).forEach((period, periodIdx) => {
+      const hideRow = isPeriodHiddenByFold(period, periodIdx);
       const daySlotsData = targetDays.map(day => {
         const items1 = getSlotItems(sem1Data, day.id, period);
         const items2 = getSlotItems(sem2Data, day.id, period);
@@ -1494,7 +1515,11 @@ const ExcelService = {
       // 2명 이상 블록의 기본 행당 높이를 기존 29pt -> 38pt로 대폭 상향! (1명 과목도 최소 38pt 확보)
       const dynamicRowHeight = maxBlockRows === 1 ? 44 : 38;
       for (let r = blockStartRow; r <= blockEndRow; r++) {
-        sheet.getRow(r).height = dynamicRowHeight;
+        const excelRow = sheet.getRow(r);
+        excelRow.height = dynamicRowHeight;
+        if (hideRow) {
+          excelRow.hidden = true;
+        }
       }
 
       // 교시 (A열) 세로 병합 및 시간 표기 ('~' 다음 줄바꿈)

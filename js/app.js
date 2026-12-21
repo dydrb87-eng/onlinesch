@@ -4538,48 +4538,25 @@ class TimetableApp {
         `;
 
         // 1. 개설 섹션
-        sideHtml += `
-          <div id="side-bucket-section-open" class="pt-1.5 pb-1 px-1 flex items-center justify-between text-[11px] font-bold text-emerald-800">
-            <span class="flex items-center gap-1">
-              <span>🟢</span>
-              <span>개설 과목 (${openSubs.length})</span>
-            </span>
-          </div>
-        `;
+        sideHtml += `<div id="side-bucket-section-open"></div>`;
         if (openSubs.length > 0) {
           sideHtml += openSubs.map(s => renderSideItem(s, false)).join('');
-        } else {
-          sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">개설 과목 없음</div>`;
         }
 
-        // 2. 조정 섹션
-        sideHtml += `
-          <div id="side-bucket-section-adjust" class="pt-2.5 pb-1 px-1 border-t border-dashed border-slate-200 mt-2 flex items-center justify-between text-[11px] font-bold text-amber-800">
-            <span class="flex items-center gap-1">
-              <span>🟡</span>
-              <span>조정 과목 (${adjustSubs.length})</span>
-            </span>
-          </div>
-        `;
+        // 2. 조정 섹션 (개설/조정 간 점선 눈금줄 유지)
         if (adjustSubs.length > 0) {
+          sideHtml += `<div id="side-bucket-section-adjust" class="${openSubs.length > 0 ? 'border-t border-dashed border-slate-300 my-1.5' : ''}"></div>`;
           sideHtml += adjustSubs.map(s => renderSideItem(s, false)).join('');
         } else {
-          sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">조정 과목 없음</div>`;
+          sideHtml += `<div id="side-bucket-section-adjust"></div>`;
         }
 
-        // 3. 폐강 섹션
-        sideHtml += `
-          <div id="side-bucket-section-excluded" class="pt-2.5 pb-1 px-1 border-t border-dashed border-slate-300 mt-2 flex items-center justify-between text-[11px] font-bold text-rose-700">
-            <span class="flex items-center gap-1">
-              <span>🔴</span>
-              <span>폐강 과목 (${excludedSubs.length})</span>
-            </span>
-          </div>
-        `;
+        // 3. 폐강 섹션 (조정/폐강 간 점선 눈금줄 유지)
         if (excludedSubs.length > 0) {
+          sideHtml += `<div id="side-bucket-section-excluded" class="${(openSubs.length > 0 || adjustSubs.length > 0) ? 'border-t border-dashed border-slate-300 my-1.5' : ''}"></div>`;
           sideHtml += excludedSubs.map(s => renderSideItem(s, true)).join('');
         } else {
-          sideHtml += `<div class="py-1.5 text-center text-slate-400 text-[11px] italic">폐강 과목 없음</div>`;
+          sideHtml += `<div id="side-bucket-section-excluded"></div>`;
         }
 
         sideListContainer.innerHTML = sideHtml;
